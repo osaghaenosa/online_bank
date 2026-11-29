@@ -297,20 +297,40 @@ export default function AdminUsersPage() {
                                      <div className="grid grid-cols-2 gap-2">
                                        {selected.kycDetails.idCard && (
                                          <div className="space-y-1">
-                                           <p className="font-semibold text-[11px]">ID Card</p>
+                                           <p className="font-semibold text-[11px]">ID Card (Front)</p>
                                            <button
                                              type="button"
-                                             onClick={() => setPreviewDoc({ label: 'Government ID Card', url: selected.kycDetails.idCard })}
+                                             onClick={() => setPreviewDoc({ label: 'Government ID Card (Front)', url: selected.kycDetails.idCard })}
                                              className="block w-full overflow-hidden rounded-lg border bg-white hover:opacity-90 cursor-pointer"
                                              style={{ borderColor: 'var(--color-border)' }}
                                            >
                                              <img
                                                src={selected.kycDetails.idCard}
-                                               alt="KYC ID Card"
+                                               alt="KYC ID Card Front"
                                                className="w-full h-24 object-cover"
                                              />
                                            </button>
                                            <a href={selected.kycDetails.idCard} target="_blank" rel="noreferrer" className="text-[11px] text-blue-500 hover:underline block">
+                                             Open full image
+                                           </a>
+                                         </div>
+                                       )}
+                                       {selected.kycDetails.idCardBack && (
+                                         <div className="space-y-1">
+                                           <p className="font-semibold text-[11px]">ID Card (Back)</p>
+                                           <button
+                                             type="button"
+                                             onClick={() => setPreviewDoc({ label: 'Government ID Card (Back)', url: selected.kycDetails.idCardBack })}
+                                             className="block w-full overflow-hidden rounded-lg border bg-white hover:opacity-90 cursor-pointer"
+                                             style={{ borderColor: 'var(--color-border)' }}
+                                           >
+                                             <img
+                                               src={selected.kycDetails.idCardBack}
+                                               alt="KYC ID Card Back"
+                                               className="w-full h-24 object-cover"
+                                             />
+                                           </button>
+                                           <a href={selected.kycDetails.idCardBack} target="_blank" rel="noreferrer" className="text-[11px] text-blue-500 hover:underline block">
                                              Open full image
                                            </a>
                                          </div>

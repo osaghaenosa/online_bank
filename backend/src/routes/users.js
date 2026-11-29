@@ -97,40 +97,52 @@ router.post('/pin', async (req, res, next) => {
 const multer = require('multer');
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024 } });
 
-router.post('/kyc', upload.fields([{ name: 'idCard' }, { name: 'otherVerification' }]), async (req, res, next) => {
+router.post('/kyc', upload.fields([{ name: 'idCard' }, { name: 'idCardBack' }, { name: 'otherVerification' }]), async (req, res, next) => {
   try {
     const { ssnOrBvn } = req.body;
     let idCard = req.body.idCard;
+    let idCardBack = req.body.idCardBack;
     let otherVerification = req.body.otherVerification;
 
     const { uploadToImageKit } = require('../utils/imagekit');
+    const hasImageKit = Boolean(
+      process.env.IMAGEKIT_PUBLIC_KEY &&
+      process.env.IMAGEKIT_PRIVATE_KEY &&
+      process.env.IMAGEKIT_URL_ENDPOINT
+    );
 
-    if (req.files && req.files.idCard) {
-      const file = req.files.idCard[0];
-      const result = await uploadToImageKit(file.buffer, `kyc_id_${req.user._id}_${Date.now()}`, '/nexabank/kyc');
-      idCard = result.url;
-    } else if (idCard && idCard.startsWith('data:image')) {
-      const result = await uploadToImageKit(idCard, `kyc_id_${req.user._id}_${Date.now()}`, '/nexabank/kyc');
-      idCard = result.url;
-    }
+    // Uploads a multipart file or base64 data URI; falls back to a viewable data URI if ImageKit is not configured
+    const processField = async (fieldKey, currentVal, prefix) => {
+      const file = req.files && req.files[fieldKey] && req.files[fieldKey][0];
+      if (file) {
+        if (hasImageKit) {
+          const result = await uploadToImageKit(file.buffer, `${prefix}_${req.user._id}_${Date.now()}`, '/nexabank/kyc');
+          return result.url;
+        }
+        return `data:${file.mimetype || 'image/jpeg'};base64,${file.buffer.toString('base64')}`;
+      }
+      if (currentVal && typeof currentVal === 'string' && currentVal.startsWith('data:image') && hasImageKit) {
+        const result = await uploadToImageKit(currentVal, `${prefix}_${req.user._id}_${Date.now()}`, '/nexabank/kyc');
+        return result.url;
+      }
+      return currentVal;
+    };
 
-    if (req.files && req.files.otherVerification) {
-      const file = req.files.otherVerification[0];
-      const result = await uploadToImageKit(file.buffer, `kyc_other_${req.user._id}_${Date.now()}`, '/nexabank/kyc');
-      otherVerification = result.url;
-    } else if (otherVerification && otherVerification.startsWith('data:image')) {
-      const result = await uploadToImageKit(otherVerification, `kyc_other_${req.user._id}_${Date.now()}`, '/nexabank/kyc');
-      otherVerification = result.url;
-    }
+    idCard = await processField('idCard', idCard, 'kyc_id_front');
+    idCardBack = await processField('idCardBack', idCardBack, 'kyc_id_back');
+    otherVerification = await processField('otherVerification', otherVerification, 'kyc_other');
 
-    if (!idCard || !otherVerification || !ssnOrBvn) {
-      return res.status(400).json({ error: 'All fields are required' });
+    if (!idCard || !idCardBack || !otherVerification || !ssnOrBvn) {
+      return res.status(400).json({
+        error: 'SSN/BVN, the front and back of your ID, and proof of address are all required',
+      });
     }
     
     const user = await User.findById(req.user._id);
     user.kyc = 'Pending';
     user.kycDetails = {
       idCard,
+      idCardBack,
       otherVerification,
       ssnOrBvn,
       submittedAt: new Date()

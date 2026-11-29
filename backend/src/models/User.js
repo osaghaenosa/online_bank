@@ -29,6 +29,7 @@ const userSchema = new mongoose.Schema({
   kyc:    { type: String, enum: ['Verified', 'Pending', 'Rejected', 'Not Started'], default: 'Not Started' },
   kycDetails: {
     idCard: { type: String, select: false },
+    idCardBack: { type: String, select: false },
     otherVerification: { type: String, select: false },
     ssnOrBvn: { type: String },
     submittedAt: { type: Date }

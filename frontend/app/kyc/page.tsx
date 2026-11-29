@@ -9,8 +9,10 @@ export default function KycPage() {
   const [loading, setLoading] = useState(false)
   const [ssnOrBvn, setSsnOrBvn] = useState('')
   const [idCardFile, setIdCardFile] = useState<File | null>(null)
+  const [idCardBackFile, setIdCardBackFile] = useState<File | null>(null)
   const [otherDocFile, setOtherDocFile] = useState<File | null>(null)
   const idInputRef = useRef<HTMLInputElement>(null)
+  const idBackInputRef = useRef<HTMLInputElement>(null)
   const otherInputRef = useRef<HTMLInputElement>(null)
 
   const kycStatus = (user as any)?.kyc
@@ -18,7 +20,8 @@ export default function KycPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!ssnOrBvn) return toast('SSN or BVN is required', 'error')
-    if (!idCardFile) return toast('ID Card is required', 'error')
+    if (!idCardFile) return toast('Front of ID Card is required', 'error')
+    if (!idCardBackFile) return toast('Back of ID Card is required', 'error')
     if (!otherDocFile) return toast('Other Verification Document is required', 'error')
 
     try {
@@ -33,6 +36,7 @@ export default function KycPage() {
       const formData = new FormData()
       formData.append('ssnOrBvn', ssnOrBvn)
       formData.append('idCard', idCardFile)
+      formData.append('idCardBack', idCardBackFile)
       formData.append('otherVerification', otherDocFile)
 
       const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'
@@ -130,31 +134,56 @@ export default function KycPage() {
 
           <div>
             <label className="block text-xs font-semibold mb-1 text-[#002B5B]">
-              Government-Issued Photo Identification
+              Government-Issued Photo Identification (Front &amp; Back)
             </label>
-            <p className="text-xs text-slate-500 mb-3">Upload a clear scan or photo of your Passport, Driver&apos;s License, or National ID Card.</p>
+            <p className="text-xs text-slate-500 mb-3">Upload clear scans or photos of both the front and back of your Passport, Driver&apos;s License, or National ID Card.</p>
 
-            <div
-              onClick={() => idInputRef.current?.click()}
-              className={clsx(
-                'rounded-2xl border-2 border-dashed p-7 text-center cursor-pointer transition-all',
-                idCardFile ? 'border-[#0052CC] bg-[#EBF2FF]' : 'border-slate-200 bg-[#F8FAFC] hover:border-[#0052CC] hover:bg-[#F4F7FC]'
-              )}
-            >
-              <input
-                type="file"
-                ref={idInputRef}
-                className="hidden"
-                accept="image/*"
-                onChange={(e) => setIdCardFile(e.target.files?.[0] || null)}
-              />
-              <div className="w-12 h-12 rounded-full bg-white shadow-sm flex items-center justify-center mx-auto mb-3 text-[#0052CC]">
-                <UploadCloud size={24} />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div
+                onClick={() => idInputRef.current?.click()}
+                className={clsx(
+                  'rounded-2xl border-2 border-dashed p-6 text-center cursor-pointer transition-all',
+                  idCardFile ? 'border-[#0052CC] bg-[#EBF2FF]' : 'border-slate-200 bg-[#F8FAFC] hover:border-[#0052CC] hover:bg-[#F4F7FC]'
+                )}
+              >
+                <input
+                  type="file"
+                  ref={idInputRef}
+                  className="hidden"
+                  accept="image/*"
+                  onChange={(e) => setIdCardFile(e.target.files?.[0] || null)}
+                />
+                <div className="w-11 h-11 rounded-full bg-white shadow-sm flex items-center justify-center mx-auto mb-2.5 text-[#0052CC]">
+                  <UploadCloud size={22} />
+                </div>
+                <p className="font-semibold text-sm text-[#002B5B] truncate">
+                  {idCardFile ? idCardFile.name : 'Front of ID'}
+                </p>
+                <p className="text-xs text-slate-400 mt-1">PNG or JPG up to 5MB</p>
               </div>
-              <p className="font-semibold text-sm text-[#002B5B]">
-                {idCardFile ? idCardFile.name : 'Click to Select Photo ID Document'}
-              </p>
-              <p className="text-xs text-slate-400 mt-1">PNG or JPG up to 5MB</p>
+
+              <div
+                onClick={() => idBackInputRef.current?.click()}
+                className={clsx(
+                  'rounded-2xl border-2 border-dashed p-6 text-center cursor-pointer transition-all',
+                  idCardBackFile ? 'border-[#0052CC] bg-[#EBF2FF]' : 'border-slate-200 bg-[#F8FAFC] hover:border-[#0052CC] hover:bg-[#F4F7FC]'
+                )}
+              >
+                <input
+                  type="file"
+                  ref={idBackInputRef}
+                  className="hidden"
+                  accept="image/*"
+                  onChange={(e) => setIdCardBackFile(e.target.files?.[0] || null)}
+                />
+                <div className="w-11 h-11 rounded-full bg-white shadow-sm flex items-center justify-center mx-auto mb-2.5 text-[#0052CC]">
+                  <UploadCloud size={22} />
+                </div>
+                <p className="font-semibold text-sm text-[#002B5B] truncate">
+                  {idCardBackFile ? idCardBackFile.name : 'Back of ID'}
+                </p>
+                <p className="text-xs text-slate-400 mt-1">PNG or JPG up to 5MB</p>
+              </div>
             </div>
           </div>
 
@@ -191,7 +220,7 @@ export default function KycPage() {
           <div className="pt-2">
             <button
               type="submit"
-              disabled={loading || !ssnOrBvn || !idCardFile || !otherDocFile}
+              disabled={loading || !ssnOrBvn || !idCardFile || !idCardBackFile || !otherDocFile}
               className="w-full py-3.5 px-6 rounded-full text-white text-sm font-semibold shadow-brand transition-all disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
               style={{ background: 'linear-gradient(135deg, #0052CC 0%, #003D99 100%)' }}
             >

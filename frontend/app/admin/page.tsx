@@ -87,7 +87,8 @@ export default function AdminDashboardPage() {
             {pendingKycUsers.map((u: any) => {
               const isBiz = u.accountType === 'business'
               const docs: Array<{ label: string; url: string }> = []
-              if (u.kycDetails?.idCard) docs.push({ label: 'ID Card', url: u.kycDetails.idCard })
+              if (u.kycDetails?.idCard) docs.push({ label: 'ID Card (Front)', url: u.kycDetails.idCard })
+              if (u.kycDetails?.idCardBack) docs.push({ label: 'ID Card (Back)', url: u.kycDetails.idCardBack })
               if (u.kycDetails?.otherVerification) docs.push({ label: 'Proof of Address', url: u.kycDetails.otherVerification })
               if (u.businessDetails?.registrationDocs) docs.push({ label: 'Reg Docs', url: u.businessDetails.registrationDocs })
               if (u.businessDetails?.directorIdAndProof) docs.push({ label: 'Director IDs', url: u.businessDetails.directorIdAndProof })

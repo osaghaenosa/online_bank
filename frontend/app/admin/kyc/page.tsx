@@ -110,7 +110,8 @@ export default function AdminKycReviewPage() {
             const isBiz = u.accountType === 'business'
             const effectiveStatus = isBiz ? (u.businessDetails?.complianceStatus || u.kyc) : u.kyc
             const docs: Array<{ label: string; url: string }> = []
-            if (u.kycDetails?.idCard) docs.push({ label: 'Government ID Card', url: u.kycDetails.idCard })
+            if (u.kycDetails?.idCard) docs.push({ label: 'Government ID (Front)', url: u.kycDetails.idCard })
+            if (u.kycDetails?.idCardBack) docs.push({ label: 'Government ID (Back)', url: u.kycDetails.idCardBack })
             if (u.kycDetails?.otherVerification) docs.push({ label: 'Proof of Address', url: u.kycDetails.otherVerification })
             if (u.businessDetails?.registrationDocs) docs.push({ label: 'Company Registration Docs', url: u.businessDetails.registrationDocs })
             if (u.businessDetails?.directorIdAndProof) docs.push({ label: 'Director & UBO IDs / Address', url: u.businessDetails.directorIdAndProof })

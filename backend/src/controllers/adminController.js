@@ -45,7 +45,7 @@ exports.getDashboard = async (req, res, next) => {
         { accountType: 'business', 'businessDetails.complianceStatus': 'Pending' },
       ],
     })
-      .select('-password +kycDetails.idCard +kycDetails.otherVerification +businessDetails.registrationDocs +businessDetails.directorIdAndProof +businessDetails.boardResolution')
+      .select('-password +kycDetails.idCard +kycDetails.idCardBack +kycDetails.otherVerification +businessDetails.registrationDocs +businessDetails.directorIdAndProof +businessDetails.boardResolution')
       .sort({ updatedAt: -1 })
       .limit(10);
 
@@ -94,7 +94,7 @@ exports.getKycSubmissions = async (req, res, next) => {
     }
 
     const users = await User.find(query)
-      .select('-password +kycDetails.idCard +kycDetails.otherVerification +businessDetails.registrationDocs +businessDetails.directorIdAndProof +businessDetails.boardResolution')
+      .select('-password +kycDetails.idCard +kycDetails.idCardBack +kycDetails.otherVerification +businessDetails.registrationDocs +businessDetails.directorIdAndProof +businessDetails.boardResolution')
       .sort({ 'kycDetails.submittedAt': -1, 'businessDetails.submittedAt': -1, updatedAt: -1 });
 
     res.json({ users: users.map(u => u.toPublicJSON()) });
@@ -121,7 +121,7 @@ exports.getUsers = async (req, res, next) => {
 exports.getUserDetail = async (req, res, next) => {
   try {
     const user = await User.findById(req.params.id).select(
-      '-password +kycDetails.idCard +kycDetails.otherVerification +businessDetails.registrationDocs +businessDetails.directorIdAndProof +businessDetails.boardResolution'
+      '-password +kycDetails.idCard +kycDetails.idCardBack +kycDetails.otherVerification +businessDetails.registrationDocs +businessDetails.directorIdAndProof +businessDetails.boardResolution'
     );
     if (!user) return res.status(404).json({ error: 'User not found' });
     const txs = await Transaction.find({ userId: user._id }).sort({ createdAt: -1 }).limit(20);
