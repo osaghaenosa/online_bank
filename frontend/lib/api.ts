@@ -1,3 +1,5 @@
+import type { ChatAttachmentInfo, ChatMsg } from '@/hooks/useChat'
+
 const BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'
 
 function getToken() {
@@ -188,6 +190,56 @@ export const api = {
     adminRooms:    ()              => req('/chat/admin/rooms'),
     adminRoom:     (userId: string)=> req(`/chat/admin/room/${userId}`),
     deleteMessage: (id: string)    => req(`/chat/admin/message/${id}`, { method: 'DELETE' }),
+    upload: async (file: File, opts?: { message?: string; toUserId?: string }) => {
+      const fd = new FormData()
+      fd.append('file', file)
+      if (opts?.message) fd.append('message', opts.message)
+      if (opts?.toUserId) fd.append('toUserId', opts.toUserId)
+
+      const token = getToken()
+      const res = await fetch(`${BASE}/chat/upload`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: fd,
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        const err: Error & { scrutiny?: ChatAttachmentInfo['scrutiny']; attachment?: ChatAttachmentInfo } =
+          new Error(data.error || data.message || 'Upload failed')
+        err.scrutiny = data.scrutiny
+        err.attachment = data.attachment
+        throw err
+      }
+      return data as {
+        message: ChatMsg
+        attachment: ChatAttachmentInfo
+        scrutiny: ChatAttachmentInfo['scrutiny']
+      }
+    },
+    attachmentFileUrl: (id: string, download = false) => {
+      const token = getToken()
+      const qs = new URLSearchParams()
+      if (token) qs.set('token', token)
+      if (download) qs.set('download', '1')
+      return `${BASE}/chat/attachments/${encodeURIComponent(id)}/file?${qs.toString()}`
+    },
+    attachmentDetail: (id: string) => req(`/chat/attachments/${encodeURIComponent(id)}`),
+    adminUploads: (params?: Record<string, string>) => {
+      const qs = params ? '?' + new URLSearchParams(params).toString() : ''
+      return req(`/chat/admin/uploads${qs}`)
+    },
+    reviewAttachment: (
+      id: string,
+      body: { reviewStatus: 'approved' | 'flagged' | 'rejected' | 'pending'; reviewNotes?: string }
+    ) =>
+      req(`/chat/admin/attachments/${encodeURIComponent(id)}/scrutiny`, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      }),
+    deleteAttachment: (id: string, deleteMessage = false) =>
+      req(`/chat/admin/attachments/${encodeURIComponent(id)}?deleteMessage=${deleteMessage ? 'true' : 'false'}`, {
+        method: 'DELETE',
+      }),
   },
 }
 

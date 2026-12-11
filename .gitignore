@@ -15,6 +15,7 @@ dist/
 build/
 .DS_Store
 .next/
+backend/storage/
 
 # Ignore IDE and OS-specific files
 /.vscode

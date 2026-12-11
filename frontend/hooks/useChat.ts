@@ -4,6 +4,62 @@ import { io, Socket } from 'socket.io-client'
 
 const SOCKET_URL = process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'http://localhost:5000'
 
+export interface ScrutinyCheck {
+  id: string
+  label: string
+  status: 'pass' | 'warn' | 'fail'
+  detail: string
+}
+
+export interface ChatAttachmentInfo {
+  _id: string
+  roomId: string
+  messageId: string | null
+  uploaderId: string | null
+  uploaderRole: 'user' | 'admin'
+  uploaderName: string
+  originalName: string
+  sanitizedName: string
+  extension: string
+  claimedMime: string
+  verifiedMime: string
+  category: 'image' | 'video' | 'pdf' | 'word' | 'unknown'
+  sizeBytes: number
+  sha256: string
+  storageProvider?: string
+  metadata?: {
+    width?: number
+    height?: number
+    pdfVersion?: string
+    pageCount?: number
+    wordCount?: number
+    zipEntries?: number
+    videoBrand?: string
+    externalLinks?: number
+  }
+  previewText?: string
+  scrutiny: {
+    automatedStatus: 'passed' | 'flagged' | 'blocked'
+    riskLevel: 'low' | 'medium' | 'high'
+    summary: string
+    flags: string[]
+    checks: ScrutinyCheck[]
+    scannedAt: string
+  }
+  reviewStatus: 'pending' | 'approved' | 'flagged' | 'rejected' | 'blocked'
+  reviewedByName?: string
+  reviewedAt?: string | null
+  reviewNotes?: string
+  quarantined: boolean
+  deleted: boolean
+  accessible: boolean
+  fileUrl: string
+  downloadUrl: string
+  createdAt: string
+  updatedAt?: string
+  roomUser?: { _id: string; firstName: string; lastName: string; email: string } | null
+}
+
 export interface ChatMsg {
   _id: string
   roomId: string
@@ -11,6 +67,7 @@ export interface ChatMsg {
   senderRole: 'user' | 'admin'
   senderName: string
   message: string
+  attachment?: ChatAttachmentInfo | null
   read: boolean
   createdAt: string
 }
@@ -20,19 +77,38 @@ interface UseChatOptions {
   roomId?: string        // for admin: userId of the open conversation
   role: 'user' | 'admin'
   onNewMessage?: (msg: ChatMsg) => void
+  onAttachmentUpdated?: (att: ChatAttachmentInfo) => void
+  onMessageDeleted?: (payload: { messageId: string; roomId: string }) => void
+  onAttachmentBlocked?: (att: ChatAttachmentInfo) => void
 }
 
-export function useChat({ token, roomId, role, onNewMessage }: UseChatOptions) {
+export function useChat({
+  token,
+  roomId,
+  role,
+  onNewMessage,
+  onAttachmentUpdated,
+  onMessageDeleted,
+  onAttachmentBlocked,
+}: UseChatOptions) {
   const socketRef    = useRef<Socket | null>(null)
   const [messages,   setMessages]   = useState<ChatMsg[]>([])
   const [connected,  setConnected]  = useState(false)
   const [typingInfo, setTypingInfo] = useState<{ fromName?: string; isTyping: boolean }>({ isTyping: false })
   const typingTimer  = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // ── Keep onNewMessage in a ref so the socket listener never goes stale ────
-  // The socket is set up once; the callback always reads the latest version
+  // ── Keep callbacks in refs so the socket listener never goes stale ────────
   const onNewMessageRef = useRef(onNewMessage)
   useEffect(() => { onNewMessageRef.current = onNewMessage }, [onNewMessage])
+
+  const onAttachmentUpdatedRef = useRef(onAttachmentUpdated)
+  useEffect(() => { onAttachmentUpdatedRef.current = onAttachmentUpdated }, [onAttachmentUpdated])
+
+  const onMessageDeletedRef = useRef(onMessageDeleted)
+  useEffect(() => { onMessageDeletedRef.current = onMessageDeleted }, [onMessageDeleted])
+
+  const onAttachmentBlockedRef = useRef(onAttachmentBlocked)
+  useEffect(() => { onAttachmentBlockedRef.current = onAttachmentBlocked }, [onAttachmentBlocked])
 
   // ── Keep roomId in a ref for the same reason ──────────────────────────────
   const roomIdRef = useRef(roomId)
@@ -58,8 +134,6 @@ export function useChat({ token, roomId, role, onNewMessage }: UseChatOptions) {
     })
 
     socket.on('new_message', (msg: ChatMsg) => {
-      // For user role: always relevant (only receives own room messages from server)
-      // For admin role: filter by currently open room
       const relevant =
         role === 'user' ||
         !roomIdRef.current ||
@@ -67,13 +141,28 @@ export function useChat({ token, roomId, role, onNewMessage }: UseChatOptions) {
 
       if (relevant) {
         setMessages(prev => {
-          if (prev.some(m => m._id === msg._id)) return prev // deduplicate
+          if (prev.some(m => m._id === msg._id)) return prev
           return [...prev, msg]
         })
       }
 
-      // Always call the external handler — it does its own room filtering
       onNewMessageRef.current?.(msg)
+    })
+
+    socket.on('attachment_updated', (att: ChatAttachmentInfo) => {
+      setMessages(prev =>
+        prev.map(m => (m.attachment?._id === att._id ? { ...m, attachment: att } : m))
+      )
+      onAttachmentUpdatedRef.current?.(att)
+    })
+
+    socket.on('message_deleted', (payload: { messageId: string; roomId: string }) => {
+      setMessages(prev => prev.filter(m => m._id !== payload.messageId))
+      onMessageDeletedRef.current?.(payload)
+    })
+
+    socket.on('attachment_blocked', (att: ChatAttachmentInfo) => {
+      onAttachmentBlockedRef.current?.(att)
     })
 
     socket.on('typing', (data: {
@@ -94,11 +183,10 @@ export function useChat({ token, roomId, role, onNewMessage }: UseChatOptions) {
       socketRef.current = null
       setConnected(false)
     }
-  // Only reconnect if token or role actually changes
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, role])
 
-  // ── Send a message ────────────────────────────────────────────────────────
+  // ── Send a text message ───────────────────────────────────────────────────
   const sendMessage = useCallback((message: string, toUserId?: string) => {
     const socket = socketRef.current
     if (!socket?.connected || !message.trim()) return
@@ -131,5 +219,13 @@ export function useChat({ token, roomId, role, onNewMessage }: UseChatOptions) {
     setMessages(msgs)
   }, [])
 
-  return { messages, connected, typingInfo, sendMessage, sendTyping, loadHistory }
+  // ── Append a single message locally (deduplicated) ────────────────────────
+  const appendMessage = useCallback((msg: ChatMsg) => {
+    setMessages(prev => {
+      if (prev.some(m => m._id === msg._id)) return prev
+      return [...prev, msg]
+    })
+  }, [])
+
+  return { messages, connected, typingInfo, sendMessage, sendTyping, loadHistory, appendMessage }
 }

@@ -1,28 +1,80 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
-import { MessageCircle, X, Send, ChevronDown, Phone } from 'lucide-react'
-import { useChat } from '@/hooks/useChat'
+import {
+  MessageCircle,
+  X,
+  Send,
+  ChevronDown,
+  Phone,
+  Paperclip,
+  UploadCloud,
+  FileText,
+  Film,
+  ShieldAlert,
+  AlertCircle,
+} from 'lucide-react'
+import { useChat, type ChatAttachmentInfo, type ScrutinyCheck } from '@/hooks/useChat'
 import { api } from '@/lib/api'
 import { useAuth } from '@/store/auth'
 import { WhatsAppIcon } from '@/components/shared/WhatsAppIcon'
+import {
+  CHAT_FILE_ACCEPT,
+  ChatAttachmentCard,
+  formatBytes,
+  validateChatFileSelection,
+} from '@/components/shared/ChatAttachmentCard'
+import { UploadScrutinyModal } from '@/components/shared/UploadScrutinyModal'
+
+interface UploadBlockAlert {
+  summary: string
+  checks: ScrutinyCheck[]
+}
 
 export function ChatWidget() {
-  const { user } = useAuth()
+  const { user, toast } = useAuth()
   const [open,        setOpen]       = useState(false)
   const [input,       setInput]      = useState('')
   const [hasUnread,   setHasUnread]  = useState(false)
   const [unreadCount, setUnreadCount]= useState(0)
-  const [token,       setToken]      = useState<string|null>(null)
+  const [token,       setToken]      = useState<string | null>(null)
   const [mounted,     setMounted]    = useState(false)
-  const bottomRef = useRef<HTMLDivElement>(null)
-  const inputRef  = useRef<HTMLInputElement>(null)
+
+  const [selectedFile,    setSelectedFile]    = useState<File | null>(null)
+  const [filePreviewUrl,  setFilePreviewUrl]  = useState<string | null>(null)
+  const [uploading,       setUploading]       = useState(false)
+  const [dragging,        setDragging]        = useState(false)
+  const [blockAlert,      setBlockAlert]      = useState<UploadBlockAlert | null>(null)
+  const [inspectingAtt,   setInspectingAtt]   = useState<ChatAttachmentInfo | null>(null)
+
+  const bottomRef    = useRef<HTMLDivElement>(null)
+  const inputRef     = useRef<HTMLInputElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     setMounted(true)
     setToken(localStorage.getItem('nexabank_token'))
   }, [])
 
-  const { messages, connected, typingInfo, sendMessage, sendTyping, loadHistory } = useChat({
+  // Create & revoke object URL for staged image preview
+  useEffect(() => {
+    if (!selectedFile || !selectedFile.type.startsWith('image/')) {
+      setFilePreviewUrl(null)
+      return
+    }
+    const url = URL.createObjectURL(selectedFile)
+    setFilePreviewUrl(url)
+    return () => { URL.revokeObjectURL(url) }
+  }, [selectedFile])
+
+  const {
+    messages,
+    connected,
+    typingInfo,
+    sendMessage,
+    sendTyping,
+    loadHistory,
+    appendMessage,
+  } = useChat({
     token,
     role: 'user',
     onNewMessage: (msg) => {
@@ -30,7 +82,10 @@ export function ChatWidget() {
         setHasUnread(true)
         setUnreadCount(c => c + 1)
       }
-    }
+    },
+    onAttachmentUpdated: (att) => {
+      setInspectingAtt(prev => (prev && prev._id === att._id ? att : prev))
+    },
   })
 
   useEffect(() => {
@@ -38,7 +93,7 @@ export function ChatWidget() {
     api.chat.history()
       .then(d => loadHistory(d.messages || []))
       .catch(() => {})
-  }, [token])
+  }, [token, loadHistory])
 
   useEffect(() => {
     if (open) {
@@ -56,8 +111,75 @@ export function ChatWidget() {
     if (open) setTimeout(() => inputRef.current?.focus(), 100)
   }, [open])
 
-  const handleSend = () => {
-    if (!input.trim()) return
+  const stageFile = (file: File | null | undefined) => {
+    if (!file) return
+    setBlockAlert(null)
+    const check = validateChatFileSelection(file)
+    if (!check.ok) {
+      setBlockAlert({ summary: check.error, checks: [] })
+      toast(check.error, 'error')
+      return
+    }
+    setSelectedFile(file)
+  }
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    stageFile(file)
+  }
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (!dragging) setDragging(true)
+  }
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (e.currentTarget === e.target) setDragging(false)
+  }
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setDragging(false)
+    const file = e.dataTransfer.files?.[0]
+    stageFile(file)
+  }
+
+  const handleSend = async () => {
+    if (uploading) return
+
+    if (selectedFile) {
+      setUploading(true)
+      setBlockAlert(null)
+      try {
+        const res = await api.chat.upload(selectedFile, { message: input.trim() })
+        if (res.message) appendMessage(res.message)
+        setSelectedFile(null)
+        setInput('')
+        sendTyping(false)
+        if (res.scrutiny?.automatedStatus === 'flagged') {
+          toast('File uploaded and flagged for compliance review.', 'info')
+        }
+      } catch (err: any) {
+        const failedChecks: ScrutinyCheck[] = Array.isArray(err.scrutiny?.checks)
+          ? err.scrutiny.checks.filter((c: ScrutinyCheck) => c.status === 'fail')
+          : []
+        setBlockAlert({
+          summary: err.message || 'Upload blocked by security scrutiny.',
+          checks: failedChecks,
+        })
+        toast(err.message || 'Upload blocked by security scrutiny', 'error')
+      } finally {
+        setUploading(false)
+      }
+      return
+    }
+
+    if (!input.trim() || !connected) return
     sendMessage(input.trim())
     setInput('')
     sendTyping(false)
@@ -65,16 +187,34 @@ export function ChatWidget() {
 
   if (!mounted || !user || user.role === 'admin') return null
 
+  const canSend = !uploading && ((input.trim().length > 0 && connected) || Boolean(selectedFile))
+
   return (
     <div className="fixed bottom-24 lg:bottom-6 right-4 sm:right-6 z-[80] flex flex-col items-end gap-3">
       {open && (
         <div
-          className="w-[calc(100vw-2rem)] sm:w-[376px] flex flex-col shadow-float overflow-hidden rounded-3xl border border-slate-200/80 bg-white slide-up"
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          className="relative w-[calc(100vw-2rem)] sm:w-[404px] flex flex-col shadow-float overflow-hidden rounded-3xl border border-slate-200/80 bg-white slide-up"
           style={{
-            height: '448px',
-            maxHeight: 'calc(100vh - 170px)',
+            height: '510px',
+            maxHeight: 'calc(100vh - 150px)',
           }}
         >
+          {/* Drag-and-Drop Overlay */}
+          {dragging && (
+            <div className="absolute inset-0 z-30 bg-[#002B5B]/90 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center text-white pointer-events-none">
+              <div className="w-14 h-14 rounded-2xl bg-white/15 border border-white/30 flex items-center justify-center mb-3">
+                <UploadCloud size={28} />
+              </div>
+              <p className="font-display font-bold text-base">Drop File to Scan &amp; Upload</p>
+              <p className="text-xs text-blue-100 mt-1 max-w-xs">
+                Supports Images (JPG, PNG, WebP, GIF), Videos (MP4, MOV, WebM), PDF, and Word (DOC, DOCX).
+              </p>
+            </div>
+          )}
+
           {/* Header */}
           <div className="flex items-center gap-3 px-4 py-3.5 flex-shrink-0 brand-card-gradient text-white">
             <div className="relative">
@@ -91,8 +231,9 @@ export function ChatWidget() {
               </p>
             </div>
             <button
+              type="button"
               onClick={() => setOpen(false)}
-              className="w-8 h-8 rounded-full flex items-center justify-center text-white/80 hover:text-white hover:bg-white/15 transition-colors"
+              className="w-8 h-8 rounded-full flex items-center justify-center text-white/80 hover:text-white hover:bg-white/15 transition-colors cursor-pointer"
             >
               <ChevronDown size={18} />
             </button>
@@ -125,10 +266,10 @@ export function ChatWidget() {
           <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#F4F7FC]">
             {messages.length === 0 && (
               <div className="flex justify-start">
-                <div className="max-w-[88%] px-4 py-3 text-sm rounded-2xl rounded-bl-sm bg-white shadow-card border border-slate-200/60 space-y-2">
+                <div className="max-w-[90%] px-4 py-3 text-sm rounded-2xl rounded-bl-sm bg-white shadow-card border border-slate-200/60 space-y-2">
                   <p className="font-semibold text-xs text-[#002B5B]">Blue ridge Bank Support Desk</p>
                   <p className="text-xs text-slate-600 leading-relaxed">
-                    Hello {user.firstName}, how can our banking support desk assist you today?
+                    Hello {user.firstName}, how can our banking support desk assist you today? You can also securely attach images, videos, PDFs, or Word documents using the paperclip button below.
                   </p>
                   <div className="pt-2 border-t border-slate-100 text-xs space-y-1.5">
                     <p className="font-semibold text-[11px] text-slate-500">
@@ -156,7 +297,7 @@ export function ChatWidget() {
               return (
                 <div key={msg._id || i} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
                   <div
-                    className={`max-w-[80%] px-3.5 py-2.5 text-sm shadow-sm ${
+                    className={`max-w-[84%] px-3 py-2.5 text-sm shadow-sm space-y-2 ${
                       isMe
                         ? 'rounded-2xl rounded-br-sm text-white'
                         : 'rounded-2xl rounded-bl-sm bg-white border border-slate-200/70 text-[#0A192F]'
@@ -167,12 +308,25 @@ export function ChatWidget() {
                         : undefined
                     }
                   >
-                    {!isMe && i === 0 && (
-                      <p className="font-semibold text-[11px] mb-1 text-[#0052CC]">{msg.senderName}</p>
+                    {!isMe && (i === 0 || messages[i - 1]?.senderRole !== msg.senderRole) && (
+                      <p className="font-semibold text-[11px] text-[#0052CC]">{msg.senderName}</p>
                     )}
-                    <p className="leading-relaxed break-words text-[13px]">{msg.message}</p>
+
+                    {msg.attachment && (
+                      <ChatAttachmentCard
+                        attachment={msg.attachment}
+                        isOwnMessage={isMe}
+                        isAdmin={false}
+                        onInspect={setInspectingAtt}
+                      />
+                    )}
+
+                    {msg.message && (
+                      <p className="leading-relaxed break-words text-[13px]">{msg.message}</p>
+                    )}
+
                     <p
-                      className={`text-[10px] mt-1 ${isMe ? 'text-blue-100 text-right' : 'text-slate-400'}`}
+                      className={`text-[10px] ${isMe ? 'text-blue-100 text-right' : 'text-slate-400'}`}
                     >
                       {new Date(msg.createdAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
                     </p>
@@ -194,25 +348,122 @@ export function ChatWidget() {
             <div ref={bottomRef} />
           </div>
 
+          {/* Inline Security Block / Validation Alert */}
+          {blockAlert && (
+            <div className="mx-3 mt-2 p-2.5 rounded-2xl bg-red-50 border border-red-200 text-red-900 text-xs space-y-1 flex-shrink-0">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-1.5 font-bold text-red-800">
+                  <ShieldAlert size={14} className="text-red-600 flex-shrink-0" />
+                  <span>Upload Blocked by Security Scrutiny</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setBlockAlert(null)}
+                  className="p-0.5 rounded hover:bg-red-100 text-red-600 cursor-pointer"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+              <p className="text-[11px] leading-snug">{blockAlert.summary}</p>
+              {blockAlert.checks.length > 0 && (
+                <ul className="text-[10px] text-red-800 space-y-0.5 pt-1 border-t border-red-200/70">
+                  {blockAlert.checks.map((chk) => (
+                    <li key={chk.id} className="flex items-start gap-1">
+                      <AlertCircle size={10} className="flex-shrink-0 mt-0.5" />
+                      <span><strong>{chk.label}:</strong> {chk.detail}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          {/* Staged File Preview Tray */}
+          {selectedFile && (
+            <div className="mx-3 mt-2 px-3 py-2 rounded-2xl bg-[#F4F7FC] border border-blue-200 flex items-center gap-2.5 flex-shrink-0">
+              {filePreviewUrl ? (
+                <img
+                  src={filePreviewUrl}
+                  alt={selectedFile.name}
+                  className="w-10 h-10 rounded-lg object-cover border border-slate-200 flex-shrink-0"
+                />
+              ) : (
+                <div className="w-10 h-10 rounded-lg bg-[#EBF2FF] text-[#0052CC] flex items-center justify-center flex-shrink-0">
+                  {selectedFile.type.startsWith('video/') || /\.(mp4|mov|webm)$/i.test(selectedFile.name) ? (
+                    <Film size={18} />
+                  ) : (
+                    <FileText size={18} />
+                  )}
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold text-[#002B5B] truncate">{selectedFile.name}</p>
+                <p className="text-[10px] text-slate-500">
+                  {formatBytes(selectedFile.size)} · Ready to scan &amp; send
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => setSelectedFile(null)}
+                className="p-1.5 rounded-full hover:bg-slate-200/70 text-slate-500 hover:text-red-600 cursor-pointer disabled:opacity-40"
+                title="Remove file"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
+
           {/* Composer */}
-          <div className="px-3.5 py-3 border-t border-slate-200/80 flex-shrink-0 flex items-center gap-2 bg-white">
+          <div className="px-3 py-3 border-t border-slate-200/80 flex-shrink-0 flex items-center gap-2 bg-white">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept={CHAT_FILE_ACCEPT}
+              onChange={handleFileChange}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={() => fileInputRef.current?.click()}
+              className="w-9 h-9 rounded-full flex items-center justify-center border border-slate-200 bg-[#F4F7FC] hover:bg-[#EBF2FF] text-[#002B5B] hover:text-[#0052CC] transition-colors flex-shrink-0 cursor-pointer disabled:opacity-40"
+              title="Attach image, video, PDF, or Word document"
+              aria-label="Attach file"
+            >
+              <Paperclip size={16} />
+            </button>
+
             <input
               ref={inputRef}
               value={input}
               onChange={e => { setInput(e.target.value); sendTyping(e.target.value.length > 0) }}
               onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend() } }}
-              placeholder="Write a message…"
-              className="flex-1 rounded-full border border-slate-200 bg-[#F4F7FC] focus:bg-white focus:border-[#0052CC] px-4 py-2 text-sm font-sans outline-none min-w-0 transition-colors"
+              placeholder={
+                uploading
+                  ? 'Scrutinizing & uploading…'
+                  : selectedFile
+                    ? 'Add an optional caption…'
+                    : 'Write a message or attach file…'
+              }
+              className="flex-1 rounded-full border border-slate-200 bg-[#F4F7FC] focus:bg-white focus:border-[#0052CC] px-3.5 py-2 text-sm font-sans outline-none min-w-0 transition-colors"
               style={{ color: '#0A192F' }}
-              disabled={!connected}
+              disabled={uploading || (!connected && !selectedFile)}
             />
+
             <button
+              type="button"
               onClick={handleSend}
-              disabled={!input.trim() || !connected}
+              disabled={!canSend}
               className="w-10 h-10 rounded-full flex items-center justify-center transition-all disabled:opacity-40 flex-shrink-0 shadow-brand cursor-pointer"
               style={{ background: 'linear-gradient(135deg, #0052CC 0%, #003D99 100%)' }}
+              title={selectedFile ? 'Scan & Send File' : 'Send Message'}
             >
-              <Send size={15} className="text-white" />
+              {uploading ? (
+                <span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+              ) : (
+                <Send size={15} className="text-white" />
+              )}
             </button>
           </div>
         </div>
@@ -220,6 +471,7 @@ export function ChatWidget() {
 
       {/* Floating Circular FAB */}
       <button
+        type="button"
         onClick={() => setOpen(v => !v)}
         className="w-14 h-14 rounded-full flex items-center justify-center shadow-brand border-2 border-white transition-transform hover:scale-105 active:scale-95 relative cursor-pointer"
         style={{
@@ -236,6 +488,14 @@ export function ChatWidget() {
           </span>
         )}
       </button>
+
+      {inspectingAtt && (
+        <UploadScrutinyModal
+          attachment={inspectingAtt}
+          mode="user"
+          onClose={() => setInspectingAtt(null)}
+        />
+      )}
     </div>
   )
 }

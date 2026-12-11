@@ -81,7 +81,9 @@ io.on('connection', (socket) => {
   onlineUsers.get(uid).add(socket.id);
 
   socket.join(uid);
-  socket.join('admin_room');
+  if (role === 'admin') {
+    socket.join('admin_room');
+  }
 
   io.emit('user_online', { userId: uid, online: true });
 
