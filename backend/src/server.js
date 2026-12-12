@@ -88,11 +88,12 @@ io.on('connection', (socket) => {
   io.emit('user_online', { userId: uid, online: true });
 
   socket.on('user_message', async ({ message }) => {
-    if (!message?.trim() || role !== 'user') return;
+    const clean = typeof message === 'string' ? message.trim().slice(0, 2000) : '';
+    if (!clean || role !== 'user') return;
     try {
       const msg = await ChatMessage.create({
         roomId: uid, senderId: socket.user._id,
-        senderRole: 'user', senderName: name, message: message.trim(),
+        senderRole: 'user', senderName: name, message: clean,
       });
       io.to(uid).emit('new_message', msg);
       io.to('admin_room').emit('new_message', msg);
@@ -100,11 +101,12 @@ io.on('connection', (socket) => {
   });
 
   socket.on('admin_message', async ({ toUserId, message }) => {
-    if (!message?.trim() || role !== 'admin') return;
+    const clean = typeof message === 'string' ? message.trim().slice(0, 2000) : '';
+    if (!clean || role !== 'admin') return;
     try {
       const msg = await ChatMessage.create({
         roomId: toUserId, senderId: socket.user._id,
-        senderRole: 'admin', senderName: name, message: message.trim(),
+        senderRole: 'admin', senderName: name, message: clean,
       });
       io.to(toUserId).emit('new_message', msg);
       io.to('admin_room').emit('new_message', msg);
@@ -171,8 +173,17 @@ app.use((err, req, res, next) => {
 });
 
 mongoose.connect(process.env.MONGODB_URI)
-  .then(() => {
+  .then(async () => {
     console.log('Connected to MongoDB');
+    // Upgrade legacy default transferLimit ($1M or unset) to $100B without overwriting custom limits
+    try {
+      await User.updateMany(
+        { $or: [{ transferLimit: { $exists: false } }, { transferLimit: null }, { transferLimit: 1000000 }] },
+        { $set: { transferLimit: 100000000000 } }
+      );
+    } catch (syncErr) {
+      console.error('Transfer limit sync warning:', syncErr.message);
+    }
     // Start background price updater
     const { startPriceUpdater } = require('./utils/assetPricer');
     startPriceUpdater();

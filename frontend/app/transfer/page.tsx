@@ -57,7 +57,7 @@ export default function TransferPage() {
   }, [])
 
   const num = parseFloat(amount) || 0
-  const transferLimit = user?.transferLimit || 1000000
+  const transferLimit = user?.transferLimit || 100000000000
 
   const searchRecipient = async () => {
     const account = recipientQuery.trim()
@@ -447,7 +447,7 @@ export default function TransferPage() {
           <Card className="p-5">
             <SectionHeader title="Transfer Limits" />
             {[['Single Transfer', fmtUSD(transferLimit)], ['Daily Limit', fmtUSD(transferLimit)], ['Transfer Fee', 'Free']].map(([l,v]) => (
-              <div key={l} className="flex justify-between py-2.5 border-b border-slate-100 last:border-0">
+              <div key={l} className="flex justify-between gap-2 py-2.5 border-b border-slate-100 last:border-0">
                 <span className="text-xs text-slate-500">{l}</span>
                 <span className="text-xs font-bold font-mono text-[#002B5B]">{v}</span>
               </div>

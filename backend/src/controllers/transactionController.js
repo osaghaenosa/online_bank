@@ -229,7 +229,7 @@ exports.transfer = async (req, res, next) => {
     }
 
     const sender = await User.findById(req.user._id).session(session);
-    const limit = Number(sender.transferLimit) > 0 ? Number(sender.transferLimit) : 1000000;
+    const limit = Number(sender.transferLimit) > 0 ? Number(sender.transferLimit) : 100000000000;
     if (numAmount > limit) {
       await session.abortTransaction();
       return res.status(400).json({ error: `Maximum single transfer is $${limit.toLocaleString()}` });
@@ -489,7 +489,7 @@ exports.getRestrictions = async (req, res, next) => {
     res.json({
       transfersEnabled:    user.transfersEnabled,
       withdrawalsEnabled:  user.withdrawalsEnabled,
-      transferLimit:       user.transferLimit || 1000000,
+      transferLimit:       user.transferLimit || 100000000000,
       withdrawalLimit:     user.withdrawalLimit || 10000,
       transfersBlockReason:   user.transfersBlockReason,
       withdrawalsBlockReason: user.withdrawalsBlockReason,

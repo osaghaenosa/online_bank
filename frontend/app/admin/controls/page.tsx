@@ -101,7 +101,7 @@ export default function AdminControlsPage() {
   }
 
   const handleTransferLimitEdit = async (u: any) => {
-    const current = u.transferLimit || 1000000;
+    const current = u.transferLimit || 100000000000;
     const newVal = window.prompt(`Set new transfer limit for ${u.firstName} (Current: $${current.toLocaleString()})`, String(current));
     if (newVal === null) return;
     const num = parseFloat(newVal.replace(/,/g, ''));
@@ -208,7 +208,7 @@ export default function AdminControlsPage() {
                             {txBlocked ? 'BLOCKED' : 'ACTIVE'}
                           </span>
                           <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-blue-100 text-blue-600 cursor-pointer hover:bg-blue-200 transition-colors" onClick={() => handleTransferLimitEdit(u)}>
-                            Limit: {fmtUSD(u.transferLimit || 1000000)} ✎
+                            Limit: {fmtUSD(u.transferLimit || 100000000000)} ✎
                           </span>
                         </div>
                         {txBlocked

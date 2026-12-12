@@ -47,7 +47,7 @@ export function ChatWidget() {
   const [inspectingAtt,   setInspectingAtt]   = useState<ChatAttachmentInfo | null>(null)
 
   const bottomRef    = useRef<HTMLDivElement>(null)
-  const inputRef     = useRef<HTMLInputElement>(null)
+  const inputRef     = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -110,6 +110,13 @@ export function ChatWidget() {
   useEffect(() => {
     if (open) setTimeout(() => inputRef.current?.focus(), 100)
   }, [open])
+
+  useEffect(() => {
+    const el = inputRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`
+  }, [input, open])
 
   const stageFile = (file: File | null | undefined) => {
     if (!file) return
@@ -322,7 +329,7 @@ export function ChatWidget() {
                     )}
 
                     {msg.message && (
-                      <p className="leading-relaxed break-words text-[13px]">{msg.message}</p>
+                      <p className="leading-relaxed break-words whitespace-pre-wrap text-[13px]">{msg.message}</p>
                     )}
 
                     <p
@@ -415,7 +422,7 @@ export function ChatWidget() {
           )}
 
           {/* Composer */}
-          <div className="px-3 py-3 border-t border-slate-200/80 flex-shrink-0 flex items-center gap-2 bg-white">
+          <div className="px-3 py-3 border-t border-slate-200/80 flex-shrink-0 flex items-end gap-2 bg-white">
             <input
               ref={fileInputRef}
               type="file"
@@ -434,19 +441,26 @@ export function ChatWidget() {
               <Paperclip size={16} />
             </button>
 
-            <input
+            <textarea
               ref={inputRef}
+              rows={1}
+              maxLength={2000}
               value={input}
               onChange={e => { setInput(e.target.value); sendTyping(e.target.value.length > 0) }}
-              onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend() } }}
+              onKeyDown={e => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault()
+                  handleSend()
+                }
+              }}
               placeholder={
                 uploading
                   ? 'Scrutinizing & uploading…'
                   : selectedFile
-                    ? 'Add an optional caption…'
-                    : 'Write a message or attach file…'
+                    ? 'Add an optional caption… (Shift+Enter for new line)'
+                    : 'Write a message… (Shift+Enter for new line)'
               }
-              className="flex-1 rounded-full border border-slate-200 bg-[#F4F7FC] focus:bg-white focus:border-[#0052CC] px-3.5 py-2 text-sm font-sans outline-none min-w-0 transition-colors"
+              className="flex-1 rounded-2xl border border-slate-200 bg-[#F4F7FC] focus:bg-white focus:border-[#0052CC] px-3.5 py-2 text-sm font-sans leading-snug outline-none min-w-0 max-h-[120px] overflow-y-auto resize-none transition-colors"
               style={{ color: '#0A192F' }}
               disabled={uploading || (!connected && !selectedFile)}
             />

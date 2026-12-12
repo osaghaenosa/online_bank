@@ -100,7 +100,7 @@ export default function AdminChatPage() {
   const [inspectingAtt, setInspectingAtt] = useState<ChatAttachmentInfo | null>(null)
 
   const bottomRef    = useRef<HTMLDivElement>(null)
-  const inputRef     = useRef<HTMLInputElement>(null)
+  const inputRef     = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const activeRoomRef = useRef<Room | null>(null)
@@ -260,6 +260,13 @@ export default function AdminChatPage() {
     }
   }, [activeRoom, viewMode])
 
+  useEffect(() => {
+    const el = inputRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 140)}px`
+  }, [input, activeRoom, viewMode])
+
   // ── File staging / Drag & Drop ────────────────────────────────────────────
   const stageFile = (file: File | null | undefined) => {
     if (!file) return
@@ -342,8 +349,8 @@ export default function AdminChatPage() {
     sendTyping(false, activeRoom.user._id)
   }
 
-  const handleKey = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend() }
+  const handleKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); handleSend() }
   }
 
   const handleDeleteMessage = async (msgId: string) => {
@@ -723,7 +730,7 @@ export default function AdminChatPage() {
                           )}
 
                           {msg.message && (
-                            <p className="leading-relaxed break-words">{msg.message}</p>
+                            <p className="leading-relaxed break-words whitespace-pre-wrap">{msg.message}</p>
                           )}
 
                           <p
@@ -828,7 +835,7 @@ export default function AdminChatPage() {
 
                 {/* Composer */}
                 <div
-                  className="px-3 py-3 border-t flex-shrink-0 flex items-center gap-2"
+                  className="px-3 py-3 border-t flex-shrink-0 flex items-end gap-2"
                   style={{ borderColor: 'var(--color-border)' }}
                 >
                   <input
@@ -850,8 +857,10 @@ export default function AdminChatPage() {
                     <Paperclip size={16} />
                   </button>
 
-                  <input
+                  <textarea
                     ref={inputRef}
+                    rows={1}
+                    maxLength={2000}
                     value={input}
                     onChange={e => {
                       setInput(e.target.value)
@@ -862,12 +871,12 @@ export default function AdminChatPage() {
                       uploading
                         ? 'Scrutinizing & uploading…'
                         : selectedFile
-                          ? `Add caption for ${selectedFile.name}…`
+                          ? `Add caption for ${selectedFile.name}… (Shift+Enter for new line)`
                           : connected
-                            ? `Reply to ${activeRoom.user.firstName} or attach a file…`
+                            ? `Reply to ${activeRoom.user.firstName}… (Shift+Enter for new line)`
                             : 'Connecting…'
                     }
-                    className="flex-1 rounded-xl border px-3.5 py-2 text-sm font-sans outline-none min-w-0"
+                    className="flex-1 rounded-xl border px-3.5 py-2 text-sm font-sans leading-snug outline-none min-w-0 max-h-[140px] overflow-y-auto resize-none"
                     style={{ background: 'var(--color-bg)', borderColor: 'var(--color-border)', color: 'var(--color-text)' }}
                     disabled={uploading || (!connected && !selectedFile)}
                   />
