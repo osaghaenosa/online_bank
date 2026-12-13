@@ -11,7 +11,7 @@ export default function AdminDashboardPage() {
   const { toast } = useAuth()
   const [data, setData] = useState<any>(null)
   const [loading, setLoading] = useState(true)
-  const [previewDoc, setPreviewDoc] = useState<{ label: string; url: string } | null>(null)
+  const [previewDoc, setPreviewDoc] = useState<{ label: string; url: string; isPdf?: boolean } | null>(null)
   const [actingId, setActingId] = useState<string | null>(null)
 
   const loadDashboard = useCallback(() => {
@@ -86,13 +86,20 @@ export default function AdminDashboardPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {pendingKycUsers.map((u: any) => {
               const isBiz = u.accountType === 'business'
-              const docs: Array<{ label: string; url: string }> = []
-              if (u.kycDetails?.idCard) docs.push({ label: 'ID Card (Front)', url: u.kycDetails.idCard })
-              if (u.kycDetails?.idCardBack) docs.push({ label: 'ID Card (Back)', url: u.kycDetails.idCardBack })
-              if (u.kycDetails?.otherVerification) docs.push({ label: 'Proof of Address', url: u.kycDetails.otherVerification })
-              if (u.businessDetails?.registrationDocs) docs.push({ label: 'Reg Docs', url: u.businessDetails.registrationDocs })
-              if (u.businessDetails?.directorIdAndProof) docs.push({ label: 'Director IDs', url: u.businessDetails.directorIdAndProof })
-              if (u.businessDetails?.boardResolution) docs.push({ label: 'Board Resolution', url: u.businessDetails.boardResolution })
+              const docs: Array<{ label: string; url: string; isPdf: boolean }> = Array.isArray(u.kycDocs)
+                ? u.kycDocs.map((d: any) => ({
+                    label: d.label,
+                    url: d.url || api.admin.kycDocumentUrl(u._id, d.field),
+                    isPdf: Boolean(d.isPdf),
+                  }))
+                : [
+                    u.kycDetails?.idCard && { label: 'ID Card (Front)', url: u.kycDetails.idCard, isPdf: u.kycDetails.idCard.startsWith('data:application/pdf') || u.kycDetails.idCard.toLowerCase().includes('.pdf') },
+                    u.kycDetails?.idCardBack && { label: 'ID Card (Back)', url: u.kycDetails.idCardBack, isPdf: u.kycDetails.idCardBack.startsWith('data:application/pdf') || u.kycDetails.idCardBack.toLowerCase().includes('.pdf') },
+                    u.kycDetails?.otherVerification && { label: 'Proof of Address', url: u.kycDetails.otherVerification, isPdf: u.kycDetails.otherVerification.startsWith('data:application/pdf') || u.kycDetails.otherVerification.toLowerCase().includes('.pdf') },
+                    u.businessDetails?.registrationDocs && { label: 'Reg Docs', url: u.businessDetails.registrationDocs, isPdf: u.businessDetails.registrationDocs.startsWith('data:application/pdf') || u.businessDetails.registrationDocs.toLowerCase().includes('.pdf') },
+                    u.businessDetails?.directorIdAndProof && { label: 'Director IDs', url: u.businessDetails.directorIdAndProof, isPdf: u.businessDetails.directorIdAndProof.startsWith('data:application/pdf') || u.businessDetails.directorIdAndProof.toLowerCase().includes('.pdf') },
+                    u.businessDetails?.boardResolution && { label: 'Board Resolution', url: u.businessDetails.boardResolution, isPdf: u.businessDetails.boardResolution.startsWith('data:application/pdf') || u.businessDetails.boardResolution.toLowerCase().includes('.pdf') },
+                  ].filter(Boolean) as Array<{ label: string; url: string; isPdf: boolean }>
 
               return (
                 <div key={u._id} className="p-4 rounded-xl border space-y-3" style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg)' }}>
@@ -118,27 +125,24 @@ export default function AdminDashboardPage() {
 
                   {docs.length > 0 && (
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                      {docs.map((doc) => {
-                        const isPdf = doc.url.startsWith('data:application/pdf') || doc.url.toLowerCase().includes('.pdf')
-                        return (
-                          <button
-                            key={doc.label}
-                            type="button"
-                            onClick={() => setPreviewDoc({ label: `${u.firstName} ${u.lastName} — ${doc.label}`, url: doc.url })}
-                            className="p-1.5 rounded-lg border bg-white text-left hover:border-[#0052CC] transition-colors cursor-pointer"
-                            style={{ borderColor: 'var(--color-border)' }}
-                          >
-                            {isPdf ? (
-                              <div className="h-16 flex items-center justify-center bg-slate-100 rounded text-[11px] font-bold text-[#002B5B]">
-                                PDF Document
-                              </div>
-                            ) : (
-                              <img src={doc.url} alt={doc.label} className="w-full h-16 object-cover rounded" />
-                            )}
-                            <p className="text-[10px] font-semibold mt-1 truncate text-[#002B5B]">{doc.label}</p>
-                          </button>
-                        )
-                      })}
+                      {docs.map((doc) => (
+                        <button
+                          key={doc.label}
+                          type="button"
+                          onClick={() => setPreviewDoc({ label: `${u.firstName} ${u.lastName} — ${doc.label}`, url: doc.url, isPdf: doc.isPdf })}
+                          className="p-1.5 rounded-lg border bg-white text-left hover:border-[#0052CC] transition-colors cursor-pointer"
+                          style={{ borderColor: 'var(--color-border)' }}
+                        >
+                          {doc.isPdf ? (
+                            <div className="h-16 flex items-center justify-center bg-slate-100 rounded text-[11px] font-bold text-[#002B5B]">
+                              PDF Document
+                            </div>
+                          ) : (
+                            <img src={doc.url} alt={doc.label} loading="lazy" decoding="async" className="w-full h-16 object-cover rounded" />
+                          )}
+                          <p className="text-[10px] font-semibold mt-1 truncate text-[#002B5B]">{doc.label}</p>
+                        </button>
+                      ))}
                     </div>
                   )}
 
@@ -220,7 +224,7 @@ export default function AdminDashboardPage() {
                 </button>
               </div>
             </div>
-            {previewDoc.url.startsWith('data:application/pdf') || previewDoc.url.toLowerCase().includes('.pdf') ? (
+            {(previewDoc.isPdf ?? (previewDoc.url.startsWith('data:application/pdf') || previewDoc.url.toLowerCase().includes('.pdf'))) ? (
               <iframe src={previewDoc.url} title={previewDoc.label} className="w-full h-[70vh] border rounded-lg" />
             ) : (
               <div className="max-h-[75vh] overflow-auto flex items-center justify-center bg-slate-50 rounded-xl p-2">

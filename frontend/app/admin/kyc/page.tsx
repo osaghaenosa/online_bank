@@ -1,9 +1,41 @@
 'use client'
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { api } from '@/lib/api'
 import { useAuth } from '@/store/auth'
 import { Card, Button, SectionHeader, StatusBadge, Badge, Empty } from '@/components/ui'
-import { Search, ShieldCheck, CheckCircle, XCircle, X, FileText } from 'lucide-react'
+import { Search, ShieldCheck, CheckCircle, XCircle, X, FileText, ChevronLeft, ChevronRight } from 'lucide-react'
+
+interface DocItem {
+  label: string
+  url: string
+  isPdf: boolean
+}
+
+function resolveUserKycDocs(u: any): DocItem[] {
+  if (Array.isArray(u.kycDocs)) {
+    return u.kycDocs.map((d: any) => ({
+      label: d.label,
+      url: d.url || api.admin.kycDocumentUrl(u._id, d.field),
+      isPdf: Boolean(d.isPdf),
+    }))
+  }
+  const docs: DocItem[] = []
+  const pushLegacy = (label: string, val?: string) => {
+    if (!val) return
+    docs.push({
+      label,
+      url: val,
+      isPdf: val.startsWith('data:application/pdf') || val.toLowerCase().includes('.pdf'),
+    })
+  }
+  pushLegacy('Government ID (Front)', u.kycDetails?.idCard)
+  pushLegacy('Government ID (Back)', u.kycDetails?.idCardBack)
+  pushLegacy('Proof of Address', u.kycDetails?.otherVerification)
+  pushLegacy('Company Registration Docs', u.businessDetails?.registrationDocs)
+  pushLegacy('Director & UBO IDs / Address', u.businessDetails?.directorIdAndProof)
+  pushLegacy('Board Resolution', u.businessDetails?.boardResolution)
+  return docs
+}
 
 export default function AdminKycReviewPage() {
   const { toast } = useAuth()
@@ -11,24 +43,47 @@ export default function AdminKycReviewPage() {
   const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState<'all' | 'Pending' | 'Verified' | 'Rejected'>('all')
   const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [page, setPage] = useState(1)
+  const [pagination, setPagination] = useState({ total: 0, page: 1, pages: 1, limit: 15 })
   const [reasons, setReasons] = useState<Record<string, string>>({})
   const [actingId, setActingId] = useState<string | null>(null)
-  const [previewDoc, setPreviewDoc] = useState<{ label: string; url: string } | null>(null)
+  const [previewDoc, setPreviewDoc] = useState<DocItem | null>(null)
+  const reqIdRef = useRef(0)
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim())
+      setPage(1)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [search])
 
   const load = useCallback(async () => {
+    const reqId = ++reqIdRef.current
     setLoading(true)
     try {
-      const params: Record<string, string> = {}
+      const params: Record<string, string> = {
+        page: String(page),
+        limit: '15',
+      }
       if (statusFilter !== 'all') params.status = statusFilter
-      if (search.trim()) params.search = search.trim()
+      if (debouncedSearch) params.search = debouncedSearch
       const data = await api.admin.kycSubmissions(params)
+      if (reqId !== reqIdRef.current) return
       setUsers(data.users || [])
+      if (data.pagination) {
+        setPagination(data.pagination)
+      }
     } catch (err: any) {
+      if (reqId !== reqIdRef.current) return
       toast(err.message || 'Failed to load KYC submissions', 'error')
     } finally {
-      setLoading(false)
+      if (reqId === reqIdRef.current) {
+        setLoading(false)
+      }
     }
-  }, [statusFilter, search, toast])
+  }, [statusFilter, debouncedSearch, page, toast])
 
   useEffect(() => {
     load()
@@ -61,7 +116,7 @@ export default function AdminKycReviewPage() {
       <Card className="p-5">
         <SectionHeader
           title="KYC & Business Compliance Submissions"
-          sub="All clients who have started personal KYC or corporate KYB verification"
+          sub={`All clients who have started personal KYC or corporate KYB verification${pagination.total ? ` (${pagination.total})` : ''}`}
         />
 
         <div className="flex flex-col md:flex-row gap-3 md:items-center justify-between">
@@ -79,7 +134,11 @@ export default function AdminKycReviewPage() {
             {(['all', 'Pending', 'Verified', 'Rejected'] as const).map((st) => (
               <button
                 key={st}
-                onClick={() => setStatusFilter(st)}
+                type="button"
+                onClick={() => {
+                  setStatusFilter(st)
+                  setPage(1)
+                }}
                 className="px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider border transition-colors cursor-pointer"
                 style={{
                   background: statusFilter === st ? '#002B5B' : '#F8FAFC',
@@ -109,13 +168,7 @@ export default function AdminKycReviewPage() {
           {users.map((u) => {
             const isBiz = u.accountType === 'business'
             const effectiveStatus = isBiz ? (u.businessDetails?.complianceStatus || u.kyc) : u.kyc
-            const docs: Array<{ label: string; url: string }> = []
-            if (u.kycDetails?.idCard) docs.push({ label: 'Government ID (Front)', url: u.kycDetails.idCard })
-            if (u.kycDetails?.idCardBack) docs.push({ label: 'Government ID (Back)', url: u.kycDetails.idCardBack })
-            if (u.kycDetails?.otherVerification) docs.push({ label: 'Proof of Address', url: u.kycDetails.otherVerification })
-            if (u.businessDetails?.registrationDocs) docs.push({ label: 'Company Registration Docs', url: u.businessDetails.registrationDocs })
-            if (u.businessDetails?.directorIdAndProof) docs.push({ label: 'Director & UBO IDs / Address', url: u.businessDetails.directorIdAndProof })
-            if (u.businessDetails?.boardResolution) docs.push({ label: 'Board Resolution', url: u.businessDetails.boardResolution })
+            const docs = resolveUserKycDocs(u)
 
             return (
               <Card key={u._id} className="p-5 space-y-4">
@@ -151,41 +204,44 @@ export default function AdminKycReviewPage() {
 
                 {docs.length > 0 ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {docs.map((doc) => {
-                      const isPdf = doc.url.startsWith('data:application/pdf') || doc.url.toLowerCase().includes('.pdf')
-                      return (
-                        <div key={doc.label} className="p-2.5 rounded-xl border bg-white space-y-2" style={{ borderColor: 'var(--color-border)' }}>
-                          <p className="text-xs font-bold text-[#002B5B] truncate">{doc.label}</p>
+                    {docs.map((doc) => (
+                      <div key={doc.label} className="p-2.5 rounded-xl border bg-white space-y-2" style={{ borderColor: 'var(--color-border)' }}>
+                        <p className="text-xs font-bold text-[#002B5B] truncate">{doc.label}</p>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewDoc({ label: `${u.firstName} ${u.lastName} — ${doc.label}`, url: doc.url, isPdf: doc.isPdf })}
+                          className="block w-full overflow-hidden rounded-lg border bg-slate-50 hover:opacity-90 cursor-pointer"
+                          style={{ borderColor: 'var(--color-border)' }}
+                        >
+                          {doc.isPdf ? (
+                            <div className="h-36 flex flex-col items-center justify-center gap-1.5 text-[#002B5B]">
+                              <FileText size={28} />
+                              <span className="text-xs font-semibold">Preview PDF</span>
+                            </div>
+                          ) : (
+                            <img
+                              src={doc.url}
+                              alt={doc.label}
+                              loading="lazy"
+                              decoding="async"
+                              className="w-full h-36 object-cover"
+                            />
+                          )}
+                        </button>
+                        <div className="flex justify-between text-[11px]">
                           <button
                             type="button"
-                            onClick={() => setPreviewDoc({ label: `${u.firstName} ${u.lastName} — ${doc.label}`, url: doc.url })}
-                            className="block w-full overflow-hidden rounded-lg border bg-slate-50 hover:opacity-90 cursor-pointer"
-                            style={{ borderColor: 'var(--color-border)' }}
+                            onClick={() => setPreviewDoc({ label: `${u.firstName} ${u.lastName} — ${doc.label}`, url: doc.url, isPdf: doc.isPdf })}
+                            className="font-semibold text-[#0052CC] hover:underline cursor-pointer"
                           >
-                            {isPdf ? (
-                              <div className="h-36 flex flex-col items-center justify-center gap-1.5 text-[#002B5B]">
-                                <FileText size={28} />
-                                <span className="text-xs font-semibold">Preview PDF</span>
-                              </div>
-                            ) : (
-                              <img src={doc.url} alt={doc.label} className="w-full h-36 object-cover" />
-                            )}
+                            Enlarge Preview
                           </button>
-                          <div className="flex justify-between text-[11px]">
-                            <button
-                              type="button"
-                              onClick={() => setPreviewDoc({ label: `${u.firstName} ${u.lastName} — ${doc.label}`, url: doc.url })}
-                              className="font-semibold text-[#0052CC] hover:underline cursor-pointer"
-                            >
-                              Enlarge Preview
-                            </button>
-                            <a href={doc.url} target="_blank" rel="noreferrer" className="text-slate-500 hover:underline">
-                              Open in Tab
-                            </a>
-                          </div>
+                          <a href={doc.url} target="_blank" rel="noreferrer" className="text-slate-500 hover:underline">
+                            Open in Tab
+                          </a>
                         </div>
-                      )
-                    })}
+                      </div>
+                    ))}
                   </div>
                 ) : (
                   <p className="text-xs italic" style={{ color: 'var(--color-muted)' }}>No document files attached yet.</p>
@@ -223,6 +279,32 @@ export default function AdminKycReviewPage() {
               </Card>
             )
           })}
+
+          {pagination.pages > 1 && (
+            <div className="flex items-center justify-between pt-2">
+              <p className="text-xs text-slate-500">
+                Page {pagination.page} of {pagination.pages} ({pagination.total} submissions)
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  <ChevronLeft size={14} /> Previous
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={page >= pagination.pages}
+                  onClick={() => setPage((p) => Math.min(pagination.pages, p + 1))}
+                >
+                  Next <ChevronRight size={14} />
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -240,7 +322,7 @@ export default function AdminKycReviewPage() {
                 </button>
               </div>
             </div>
-            {previewDoc.url.startsWith('data:application/pdf') || previewDoc.url.toLowerCase().includes('.pdf') ? (
+            {previewDoc.isPdf ? (
               <iframe src={previewDoc.url} title={previewDoc.label} className="w-full h-[75vh] border rounded-lg" />
             ) : (
               <div className="max-h-[75vh] overflow-auto flex items-center justify-center bg-slate-50 rounded-xl p-2">

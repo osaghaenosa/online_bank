@@ -72,6 +72,11 @@ export const api = {
       const qs = params ? '?' + new URLSearchParams(params).toString() : ''
       return req(`/admin/kyc${qs}`)
     },
+    kycDocumentUrl: (userId: string, field: string) => {
+      const token = getToken()
+      const qs = token ? `?token=${encodeURIComponent(token)}` : ''
+      return `${BASE}/admin/kyc/${encodeURIComponent(userId)}/document/${encodeURIComponent(field)}${qs}`
+    },
     toggleStatus:   (id: string)   => req(`/admin/users/${id}/toggle-status`, { method: 'PATCH' }),
     updateKyc:      (id: string, body: object) => req(`/admin/users/${id}/kyc`, { method: 'PATCH', body: JSON.stringify(body) }),
     updateBusinessCompliance: (id: string, body: object) => req(`/admin/users/${id}/business-compliance`, { method: 'PATCH', body: JSON.stringify(body) }),
@@ -243,7 +248,13 @@ export const api = {
   },
 }
 
-export function saveToken(token: string) { localStorage.setItem('nexabank_token', token) }
+export function saveToken(token: string) {
+  localStorage.setItem('nexabank_token', token)
+  localStorage.removeItem('pwa_banner_dismissed')
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('pwa-auth-signin'))
+  }
+}
 export function clearToken() { localStorage.removeItem('nexabank_token'); localStorage.removeItem('nexabank_user') }
 export function isLoggedIn() { return !!getToken() }
 

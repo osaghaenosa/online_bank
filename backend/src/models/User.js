@@ -142,6 +142,9 @@ const userSchema = new mongoose.Schema({
   createdByApiKey: { type: mongoose.Schema.Types.ObjectId, ref: 'ApiKey', default: null },
 }, { timestamps: true });
 
+userSchema.index({ role: 1, kyc: 1, updatedAt: -1 });
+userSchema.index({ role: 1, accountType: 1, 'businessDetails.complianceStatus': 1, updatedAt: -1 });
+
 userSchema.pre('save', async function(next) {
   if (!this.isModified('password')) return next();
   this.password = await bcrypt.hash(this.password, 12);

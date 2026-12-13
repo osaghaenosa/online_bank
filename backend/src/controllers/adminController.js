@@ -2,8 +2,98 @@ const User = require('../models/User');
 const Transaction = require('../models/Transaction');
 const Notification = require('../models/Notification');
 const mongoose = require('mongoose');
+const jwt = require('jsonwebtoken');
 const { sendEmail } = require('../utils/email');
 const fmtUSD = (n) => '$' + Number(n).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+const KYC_DOC_FIELDS = [
+  { key: 'idCard',             path: '$kycDetails.idCard',                 dbPath: 'kycDetails.idCard',                 group: 'kycDetails',      label: 'Government ID (Front)' },
+  { key: 'idCardBack',         path: '$kycDetails.idCardBack',             dbPath: 'kycDetails.idCardBack',             group: 'kycDetails',      label: 'Government ID (Back)' },
+  { key: 'otherVerification',  path: '$kycDetails.otherVerification',      dbPath: 'kycDetails.otherVerification',      group: 'kycDetails',      label: 'Proof of Address' },
+  { key: 'registrationDocs',   path: '$businessDetails.registrationDocs',  dbPath: 'businessDetails.registrationDocs',  group: 'businessDetails', label: 'Company Registration Docs' },
+  { key: 'directorIdAndProof', path: '$businessDetails.directorIdAndProof',dbPath: 'businessDetails.directorIdAndProof',group: 'businessDetails', label: 'Director & UBO IDs / Address' },
+  { key: 'boardResolution',    path: '$businessDetails.boardResolution',   dbPath: 'businessDetails.boardResolution',   group: 'businessDetails', label: 'Board Resolution' },
+];
+
+const KYC_DOC_META_PROJECT = Object.fromEntries(
+  KYC_DOC_FIELDS.map(({ key, path }) => {
+    const safeStr = { $ifNull: [path, ''] };
+    return [
+      key,
+      {
+        len: { $strLenBytes: safeStr },
+        head: { $substrBytes: [safeStr, 0, 512] },
+      },
+    ];
+  })
+);
+
+function escapeRegex(str) {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function serializeKycSummaryUser(doc) {
+  const meta = doc._docMeta || {};
+  const kycDocs = [];
+  for (const f of KYC_DOC_FIELDS) {
+    const info = meta[f.key];
+    if (!info || !info.len) continue;
+    const head = String(info.head || '');
+    const lower = head.toLowerCase();
+    const isPdf = lower.startsWith('data:application/pdf') || lower.includes('.pdf');
+    const isDirectUrl = (lower.startsWith('https://') || lower.startsWith('http://')) && info.len <= 512;
+    kycDocs.push({
+      field: f.key,
+      label: f.label,
+      isPdf,
+      ...(isDirectUrl ? { url: head } : {}),
+    });
+  }
+
+  return {
+    _id: String(doc._id),
+    firstName: doc.firstName,
+    lastName: doc.lastName,
+    email: doc.email,
+    accountNumber: doc.accountNumber,
+    accountType: doc.accountType || 'personal',
+    kyc: doc.kyc,
+    kycDetails: doc.kycDetails || {},
+    businessDetails: doc.businessDetails || {},
+    updatedAt: doc.updatedAt,
+    kycDocs,
+  };
+}
+
+async function fetchLightweightKycUsers(matchQuery, { sort, skip = 0, limit = 15 }) {
+  return User.aggregate([
+    { $match: matchQuery },
+    { $sort: sort },
+    ...(skip > 0 ? [{ $skip: skip }] : []),
+    { $limit: limit },
+    {
+      $project: {
+        firstName: 1,
+        lastName: 1,
+        email: 1,
+        accountNumber: 1,
+        accountType: 1,
+        kyc: 1,
+        'kycDetails.ssnOrBvn': 1,
+        'kycDetails.submittedAt': 1,
+        'businessDetails.companyName': 1,
+        'businessDetails.registrationNumber': 1,
+        'businessDetails.businessType': 1,
+        'businessDetails.businessActivity': 1,
+        'businessDetails.complianceStatus': 1,
+        'businessDetails.submittedAt': 1,
+        'businessDetails.rejectionReason': 1,
+        updatedAt: 1,
+        _docMeta: KYC_DOC_META_PROJECT,
+      },
+    },
+  ]);
+}
 
 async function sendAdminTransactionEmail(user, subject, bodyHTML, bodyText, type, amount) {
   try {
@@ -25,29 +115,38 @@ async function sendAdminTransactionEmail(user, subject, bodyHTML, bodyText, type
 
 exports.getDashboard = async (req, res, next) => {
   try {
-    const [totalUsers, totalTransactions, pendingTxs, suspendedUsers] = await Promise.all([
-      User.countDocuments({ role: 'user' }),
-      Transaction.countDocuments(),
-      Transaction.countDocuments({ status: 'pending' }),
-      User.countDocuments({ status: 'suspended' })
-    ]);
-    const balanceAgg  = await User.aggregate([{ $group: { _id: null, total: { $sum: '$balance' } } }]);
-    const txVolumeAgg = await Transaction.aggregate([
-      { $match: { status: 'completed' } },
-      { $group: { _id: '$type', total: { $sum: '$amount' }, count: { $sum: 1 } } }
-    ]);
-    const recentTxs   = await Transaction.find().sort({ createdAt: -1 }).limit(10).populate('userId', 'firstName lastName email');
-    const recentUsers = await User.find({ role: 'user' }).sort({ createdAt: -1 }).limit(5).select('-password');
-    const pendingKycUsers = await User.find({
+    const pendingKycMatch = {
       role: 'user',
       $or: [
         { kyc: 'Pending' },
         { accountType: 'business', 'businessDetails.complianceStatus': 'Pending' },
       ],
-    })
-      .select('-password +kycDetails.idCard +kycDetails.idCardBack +kycDetails.otherVerification +businessDetails.registrationDocs +businessDetails.directorIdAndProof +businessDetails.boardResolution')
-      .sort({ updatedAt: -1 })
-      .limit(10);
+    };
+
+    const [
+      totalUsers,
+      totalTransactions,
+      pendingTxs,
+      suspendedUsers,
+      balanceAgg,
+      txVolumeAgg,
+      recentTxs,
+      recentUsers,
+      pendingKycRaw,
+    ] = await Promise.all([
+      User.countDocuments({ role: 'user' }),
+      Transaction.countDocuments(),
+      Transaction.countDocuments({ status: 'pending' }),
+      User.countDocuments({ status: 'suspended' }),
+      User.aggregate([{ $group: { _id: null, total: { $sum: '$balance' } } }]),
+      Transaction.aggregate([
+        { $match: { status: 'completed' } },
+        { $group: { _id: '$type', total: { $sum: '$amount' }, count: { $sum: 1 } } },
+      ]),
+      Transaction.find().sort({ createdAt: -1 }).limit(10).populate('userId', 'firstName lastName email').lean(),
+      User.find({ role: 'user' }).sort({ createdAt: -1 }).limit(5).select('firstName lastName email balance createdAt').lean(),
+      fetchLightweightKycUsers(pendingKycMatch, { sort: { updatedAt: -1 }, limit: 10 }),
+    ]);
 
     res.json({
       stats: {
@@ -57,7 +156,7 @@ exports.getDashboard = async (req, res, next) => {
       },
       recentTransactions: recentTxs,
       recentUsers,
-      pendingKycUsers: pendingKycUsers.map(u => u.toPublicJSON()),
+      pendingKycUsers: pendingKycRaw.map(serializeKycSummaryUser),
     });
   } catch (err) { next(err); }
 };
@@ -65,6 +164,9 @@ exports.getDashboard = async (req, res, next) => {
 exports.getKycSubmissions = async (req, res, next) => {
   try {
     const { status = 'all', search } = req.query;
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 15));
+
     const baseOr = [
       { kyc: { $ne: 'Not Started' } },
       { accountType: 'business', 'businessDetails.complianceStatus': { $ne: 'Not Started' } },
@@ -81,7 +183,7 @@ exports.getKycSubmissions = async (req, res, next) => {
     }
 
     if (search && String(search).trim()) {
-      const s = String(search).trim();
+      const s = escapeRegex(String(search).trim());
       query.$and.push({
         $or: [
           { firstName: { $regex: s, $options: 'i' } },
@@ -93,11 +195,82 @@ exports.getKycSubmissions = async (req, res, next) => {
       });
     }
 
-    const users = await User.find(query)
-      .select('-password +kycDetails.idCard +kycDetails.idCardBack +kycDetails.otherVerification +businessDetails.registrationDocs +businessDetails.directorIdAndProof +businessDetails.boardResolution')
-      .sort({ 'kycDetails.submittedAt': -1, 'businessDetails.submittedAt': -1, updatedAt: -1 });
+    const skip = (page - 1) * limit;
+    const [total, rawUsers] = await Promise.all([
+      User.countDocuments(query),
+      fetchLightweightKycUsers(query, {
+        sort: { 'kycDetails.submittedAt': -1, 'businessDetails.submittedAt': -1, updatedAt: -1 },
+        skip,
+        limit,
+      }),
+    ]);
 
-    res.json({ users: users.map(u => u.toPublicJSON()) });
+    res.json({
+      users: rawUsers.map(serializeKycSummaryUser),
+      pagination: {
+        total,
+        page,
+        limit,
+        pages: Math.max(1, Math.ceil(total / limit)),
+      },
+    });
+  } catch (err) { next(err); }
+};
+
+exports.serveKycDocument = async (req, res, next) => {
+  try {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ')
+      ? authHeader.split(' ')[1]
+      : String(req.query.token || '').trim();
+
+    if (!token) return res.status(401).json({ error: 'No token provided' });
+
+    let decoded;
+    try {
+      decoded = jwt.verify(token, process.env.JWT_SECRET);
+    } catch (err) {
+      return res.status(401).json({ error: err.name === 'TokenExpiredError' ? 'Token expired' : 'Invalid token' });
+    }
+
+    const requester = await User.findById(decoded.id || decoded._id).select('role status').lean();
+    if (!requester) return res.status(401).json({ error: 'User not found' });
+    if (requester.status === 'suspended') return res.status(403).json({ error: 'Account suspended.' });
+    if (requester.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
+
+    const { userId, field } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const spec = KYC_DOC_FIELDS.find(f => f.key === field);
+    if (!spec) {
+      return res.status(400).json({ error: 'Invalid KYC document field' });
+    }
+
+    const doc = await User.findById(userId).select(`+${spec.dbPath}`).lean();
+    const val = doc?.[spec.group]?.[spec.key];
+    if (!val || typeof val !== 'string') {
+      return res.status(404).json({ error: 'Document not found' });
+    }
+
+    if (val.startsWith('http://') || val.startsWith('https://')) {
+      return res.redirect(val);
+    }
+
+    const dataMatch = val.match(/^data:([^;,]+)?(?:;charset=[^;,]+)?;base64,([\s\S]+)$/i);
+    if (dataMatch) {
+      const mime = dataMatch[1] || 'application/octet-stream';
+      const buf = Buffer.from(dataMatch[2], 'base64');
+      res.setHeader('Content-Type', mime);
+      res.setHeader('Content-Length', buf.length);
+      res.setHeader('Cache-Control', 'private, max-age=3600');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Disposition', 'inline');
+      return res.send(buf);
+    }
+
+    return res.status(404).json({ error: 'Unsupported document encoding' });
   } catch (err) { next(err); }
 };
 

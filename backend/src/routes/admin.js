@@ -5,6 +5,9 @@ const apiKeyCtrl = require('../controllers/apiKeyAdminController');
 const { protect, adminOnly } = require('../middleware/auth');
 const upload   = require('../middleware/upload');
 
+// Authenticated via Bearer header or ?token= so <img>, <iframe>, and new-tab links load lazily and cache
+router.get('/kyc/:userId/document/:field', ctrl.serveKycDocument);
+
 router.use(protect, adminOnly);
 
 // Users
