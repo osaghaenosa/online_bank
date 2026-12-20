@@ -29,7 +29,7 @@ function serializeAttachment(attDoc, { isAdmin = false, roomUser = null } = {}) 
     uploaderId: att.uploaderId ? String(att.uploaderId) : null,
     uploaderRole: att.uploaderRole,
     uploaderName: att.uploaderName,
-    originalName: att.originalName,
+    originalName: att.sanitizedName,
     sanitizedName: att.sanitizedName,
     extension: att.extension,
     claimedMime: att.claimedMime,
@@ -192,7 +192,7 @@ exports.uploadChatAttachment = async (req, res, next) => {
         uploaderId: req.user._id,
         uploaderRole: req.user.role,
         uploaderName: senderName,
-        originalName: req.file.originalname || 'upload',
+        originalName: result.sanitizedName,
         sanitizedName: result.sanitizedName,
         extension: result.extension,
         claimedMime: result.claimedMime,
@@ -227,6 +227,7 @@ exports.uploadChatAttachment = async (req, res, next) => {
     const saved = await saveChatFile(req.file.buffer, {
       extension: result.extension,
       category: result.category,
+      renamedName: result.sanitizedName,
     });
 
     let reviewStatus = result.scrutiny.automatedStatus === 'flagged' ? 'flagged' : 'pending';
@@ -249,7 +250,7 @@ exports.uploadChatAttachment = async (req, res, next) => {
       uploaderId: req.user._id,
       uploaderRole: req.user.role,
       uploaderName: senderName,
-      originalName: req.file.originalname || result.sanitizedName,
+      originalName: result.sanitizedName,
       sanitizedName: result.sanitizedName,
       extension: result.extension,
       claimedMime: result.claimedMime,
@@ -607,9 +608,50 @@ exports.deleteAttachment = async (req, res, next) => {
   }
 };
 
+// PATCH /api/chat/admin/message/:id — admin edits any message text/caption
+exports.editMessage = async (req, res, next) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ error: 'Message not found' });
+    }
+    if (typeof req.body?.message !== 'string') {
+      return res.status(400).json({ error: 'Message text is required.' });
+    }
+
+    const msg = await ChatMessage.findById(req.params.id).populate('attachment');
+    if (!msg) return res.status(404).json({ error: 'Message not found' });
+
+    const text = req.body.message.trim().slice(0, 2000);
+    if (!text && !msg.attachment) {
+      return res.status(400).json({ error: 'Message text cannot be empty.' });
+    }
+
+    msg.message = text;
+    msg.edited = true;
+    msg.editedAt = new Date();
+    await msg.save();
+
+    const userPayload = serializeMessage(msg, { isAdmin: false });
+    const adminPayload = serializeMessage(msg, { isAdmin: true });
+
+    const io = req.app.get('io');
+    if (io) {
+      io.to(msg.roomId).emit('message_edited', userPayload);
+      io.to('admin_room').emit('message_edited', adminPayload);
+    }
+
+    res.json({ message: adminPayload });
+  } catch (err) {
+    next(err);
+  }
+};
+
 // DELETE /api/chat/admin/message/:id — admin permanently removes any message (and purges its attachment)
 exports.deleteMessage = async (req, res, next) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ error: 'Message not found' });
+    }
     const deleted = await ChatMessage.findByIdAndDelete(req.params.id);
     if (!deleted) return res.status(404).json({ error: 'Message not found' });
 

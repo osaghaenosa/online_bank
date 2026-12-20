@@ -31,9 +31,11 @@ function getLocalFilePath(localFileName) {
  * Persist an uploaded chat file to ImageKit (when configured & within threshold)
  * or fall back to private local disk storage.
  */
-async function saveChatFile(buffer, { extension, category }) {
+async function saveChatFile(buffer, { extension, category, renamedName }) {
   const safeExt = String(extension || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
-  const storageName = `chat_${Date.now()}_${crypto.randomBytes(6).toString('hex')}.${safeExt}`;
+  const storageName = renamedName
+    ? path.basename(String(renamedName)).replace(/[^a-zA-Z0-9._-]/g, '_')
+    : `BlueRidge_Attachment_${Date.now()}_${crypto.randomBytes(6).toString('hex')}.${safeExt}`;
 
   if (isImageKitConfigured() && buffer.length <= IMAGEKIT_MAX_BYTES) {
     try {

@@ -137,6 +137,13 @@ const authLimiter = rateLimit({
   skipSuccessfulRequests: true,
 });
 
+// Rate limiter for forgotten/reset password endpoints
+const passwordResetLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 15,
+  message: { error: 'Too many password reset requests. Please try again in 15 minutes.' },
+});
+
 // Generous limiter for all other API routes
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
@@ -145,9 +152,11 @@ const apiLimiter = rateLimit({
   skip: (req) => req.originalUrl.startsWith('/api/v1'),
 });
 
-app.use('/api/auth/login',    authLimiter);
-app.use('/api/auth/register', authLimiter);
-app.use('/api/',              apiLimiter);
+app.use('/api/auth/login',           authLimiter);
+app.use('/api/auth/register',        authLimiter);
+app.use('/api/auth/forgot-password', passwordResetLimiter);
+app.use('/api/auth/reset-password',  passwordResetLimiter);
+app.use('/api/',                     apiLimiter);
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 app.use('/uploads', express.static('uploads'));

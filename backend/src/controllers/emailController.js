@@ -51,15 +51,11 @@ exports.sendAdminEmail = async (req, res, next) => {
     if (!recipients.length) return res.status(400).json({ error: 'No recipients found' });
 
     const rawBody = bodyHTML || '';
-    const safeHTML = rawBody
-      .split('\n\n').map(p => p.trim()).filter(Boolean)
-      .map(p => `<p style="margin-bottom:16px;">${p.replace(/\n/g, '<br/>')}</p>`)
-      .join('');
 
     const opts = {
       subject:       subject.trim(),
       type:          type || 'custom',
-      bodyHTML:      safeHTML,
+      bodyHTML:      rawBody,
       bodyText:      bodyText || rawBody.replace(/<[^>]+>/g, ''),
       amount,
       accountNumber,

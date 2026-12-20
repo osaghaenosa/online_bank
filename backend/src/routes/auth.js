@@ -12,6 +12,9 @@ router.post('/register', [
 ], ctrl.register);
 
 router.post('/login', ctrl.login);
+router.post('/forgot-password', ctrl.forgotPassword);
+router.get('/reset-password/verify', ctrl.verifyResetToken);
+router.post('/reset-password', ctrl.resetPassword);
 router.get('/me', protect, ctrl.getMe);
 router.patch('/profile', protect, ctrl.updateProfile);
 router.patch('/password', protect, ctrl.changePassword);

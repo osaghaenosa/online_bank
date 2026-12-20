@@ -16,49 +16,49 @@ const CATEGORIES = [
   {
     id: 'credit', label: 'Credit Alert', icon: DollarSign, color: '#0052CC', bg: '#EBF2FF',
     defaultSubject: 'Credit Alert — Funds Added to Your Account',
-    placeholder: `We are pleased to inform you that your Blue ridge Bank account has been credited.\n\nThis transaction has been processed and the funds are now available in your account balance.\n\nIf you have any questions about this credit, please contact our support team immediately at support@theblueridges.com.`,
+    placeholder: `We are pleased to inform you that your Blue Ridge Bank account has been credited.\n\nThis transaction has been processed and the funds are now available in your account balance.\n\nIf you have any questions about this credit, please contact our support team immediately at support@theblueridges.com.`,
     showAmount: true,
   },
   {
     id: 'debit', label: 'Debit Alert', icon: DollarSign, color: '#002B5B', bg: '#F1F5F9',
     defaultSubject: 'Debit Alert — Transaction Processed on Your Account',
-    placeholder: `A debit transaction has been processed on your Blue ridge Bank account.\n\nPlease review this transaction in your account dashboard. If you did not authorize this transaction, contact our fraud team immediately at support@theblueridges.com.`,
+    placeholder: `A debit transaction has been processed on your Blue Ridge Bank account.\n\nPlease review this transaction in your account dashboard. If you did not authorize this transaction, contact our fraud team immediately at support@theblueridges.com.`,
     showAmount: true,
   },
   {
     id: 'security', label: 'Security Notice', icon: Shield, color: '#B45309', bg: '#FEF3C7',
-    defaultSubject: 'Important Security Notice — Blue ridge Bank',
-    placeholder: `We are writing to inform you of an important security update regarding your Blue ridge Bank account.\n\nYour account security is our highest priority. Please ensure you never share your password, PIN, or one-time codes with anyone — including Blue ridge Bank staff.\n\nIf you notice any suspicious activity, please freeze your card immediately from your dashboard and contact support@theblueridges.com.`,
+    defaultSubject: 'Important Security Notice — Blue Ridge Bank',
+    placeholder: `We are writing to inform you of an important security update regarding your Blue Ridge Bank account.\n\nYour account security is our highest priority. Please ensure you never share your password, PIN, or one-time codes with anyone — including Blue Ridge Bank staff.\n\nIf you notice any suspicious activity, please freeze your card immediately from your dashboard and contact support@theblueridges.com.`,
     showAmount: false,
   },
   {
     id: 'newsletter', label: 'Newsletter', icon: Newspaper, color: '#0052CC', bg: '#EBF2FF',
-    defaultSubject: 'Blue ridge Bank Monthly Digest — Financial Insights & Updates',
-    placeholder: `Welcome to this month's edition of the Blue ridge Bank Financial Digest.\n\nHere's what's new at Blue ridge Bank this month:\n\n• Enhanced security features across all accounts\n• Faster wire transfer processing times\n• Expanded crypto & wealth tracking dashboard\n\nThank you for banking with Blue ridge Bank.`,
+    defaultSubject: 'Blue Ridge Bank Monthly Digest — Financial Insights & Updates',
+    placeholder: `Welcome to this month's edition of the Blue Ridge Bank Financial Digest.\n\nHere's what's new at Blue Ridge Bank this month:\n\n• Enhanced security features across all accounts\n• Faster wire transfer processing times\n• Expanded crypto & wealth tracking dashboard\n\nThank you for banking with Blue Ridge Bank.`,
     showAmount: false,
   },
   {
     id: 'article', label: 'Financial Article', icon: BookOpen, color: '#002B5B', bg: '#EBF2FF',
-    defaultSubject: 'Smart Money Insights from Blue ridge Bank',
+    defaultSubject: 'Smart Money Insights from Blue Ridge Bank',
     placeholder: `Building Financial Resilience: 5 Habits of High-Net-Worth Savers\n\nManaging wealth effectively goes beyond earning well — it comes down to consistent daily habits.\n\n1. Automate Your Savings First\nSet up automatic transfers on payday before you have a chance to spend.\n\n2. Diversify Across Asset Classes\nSpread risk across cash, equities, real estate, and digital assets.\n\n3. Review Your Statements Monthly\nCatching unnecessary subscriptions and fees early compounds into thousands saved.`,
     showAmount: false,
   },
   {
     id: 'promotion', label: 'Special Offer', icon: Gift, color: '#0052CC', bg: '#EBF2FF',
-    defaultSubject: 'Exclusive Offer for Blue ridge Bank Valued Customers',
-    placeholder: `As a valued Blue ridge Bank account holder, you have been selected for an exclusive offer.\n\nFor a limited time, enjoy zero fees on all international wire transfers over $500 and earn 2.5% cashback on all virtual card purchases.\n\nLog in to your dashboard today to activate this offer.`,
+    defaultSubject: 'Exclusive Offer for Blue Ridge Bank Valued Customers',
+    placeholder: `As a valued Blue Ridge Bank account holder, you have been selected for an exclusive offer.\n\nFor a limited time, enjoy zero fees on all international wire transfers over $500 and earn 2.5% cashback on all virtual card purchases.\n\nLog in to your dashboard today to activate this offer.`,
     showAmount: false,
   },
   {
     id: 'system', label: 'System Update', icon: Server, color: '#002B5B', bg: '#F1F5F9',
-    defaultSubject: 'Scheduled Maintenance & Platform Update — Blue ridge Bank',
-    placeholder: `We are writing to notify you of an upcoming scheduled maintenance window for the Blue ridge Bank platform.\n\nMaintenance Window: Sunday, 2:00 AM – 4:00 AM EST\n\nDuring this time, online banking and mobile services may be temporarily unavailable. Card transactions at POS terminals will not be affected.\n\nWe apologize for any inconvenience.`,
+    defaultSubject: 'Scheduled Maintenance & Platform Update — Blue Ridge Bank',
+    placeholder: `We are writing to notify you of an upcoming scheduled maintenance window for the Blue Ridge Bank platform.\n\nMaintenance Window: Sunday, 2:00 AM – 4:00 AM EST\n\nDuring this time, online banking and mobile services may be temporarily unavailable. Card transactions at POS terminals will not be affected.\n\nWe apologize for any inconvenience.`,
     showAmount: false,
   },
   {
     id: 'information', label: 'Account Info', icon: Info, color: '#0052CC', bg: '#EBF2FF',
-    defaultSubject: 'Important Information About Your Blue ridge Bank Account',
-    placeholder: `We are writing to provide you with important information regarding your Blue ridge Bank account.\n\nPlease take a moment to review the details below and ensure your account profile and contact information are up to date.\n\nIf you require any assistance, our support team is available 24/7 via live chat or at support@theblueridges.com.`,
+    defaultSubject: 'Important Information About Your Blue Ridge Bank Account',
+    placeholder: `We are writing to provide you with important information regarding your Blue Ridge Bank account.\n\nPlease take a moment to review the details below and ensure your account profile and contact information are up to date.\n\nIf you require any assistance, our support team is available 24/7 via live chat or at support@theblueridges.com.`,
     showAmount: false,
   },
   {
@@ -72,10 +72,53 @@ const CATEGORIES = [
 interface OutboundAttachment {
   id: string
   filename: string
+  ext: string
+  typeLabel: string
   contentType: string
   size: number
   content: string      // pure base64
   previewUrl?: string  // data URL for image preview
+}
+
+function escapePreviewHtml(str: string) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+const PREVIEW_MIME_TO_EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+  'application/pdf': 'pdf',
+  'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/vnd.ms-excel': 'xls',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'text/csv': 'csv',
+  'text/plain': 'txt',
+  'application/zip': 'zip',
+  'application/x-zip-compressed': 'zip',
+  'video/mp4': 'mp4',
+  'video/quicktime': 'mov',
+  'video/webm': 'webm',
+}
+
+function getEmailAttachmentDisplay(contentType: string, ext: string): { label: string; badge: string } {
+  const ct = String(contentType || '').toLowerCase()
+  const cleanExt = String(ext || '').toLowerCase()
+  if (ct.startsWith('image/')) return { label: 'Image Attachment', badge: (cleanExt || 'IMG').toUpperCase() }
+  if (ct === 'application/pdf' || cleanExt === 'pdf') return { label: 'PDF Document', badge: 'PDF' }
+  if (cleanExt === 'doc' || cleanExt === 'docx') return { label: 'Word Document', badge: (cleanExt || 'DOCX').toUpperCase() }
+  if (cleanExt === 'xls' || cleanExt === 'xlsx' || cleanExt === 'csv') return { label: 'Spreadsheet', badge: (cleanExt || 'XLS').toUpperCase() }
+  if (ct.startsWith('video/')) return { label: 'Video Attachment', badge: (cleanExt || 'VID').toUpperCase() }
+  if (cleanExt === 'txt') return { label: 'Text Document', badge: 'TXT' }
+  return { label: 'File Attachment', badge: (cleanExt || 'FILE').toUpperCase() }
 }
 
 function formatBytes(bytes?: number) {
@@ -85,7 +128,7 @@ function formatBytes(bytes?: number) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
 
-// ── Live HTML preview builder (Matches backend Solid Blue Template) ──────────
+// ── Live HTML preview builder (Matches backend Modern Responsive Template) ───
 function buildPreviewHTML(
   type: string,
   subject: string,
@@ -93,20 +136,39 @@ function buildPreviewHTML(
   amount: string,
   recipientName: string,
   attachments: OutboundAttachment[],
-  embedImages: boolean
+  embedImages: boolean,
+  isMobile: boolean
 ) {
-  const cat = CATEGORIES.find(c => c.id === type) || CATEGORIES[8]
-  const paragraphs = body.split('\n\n').map(p => p.trim()).filter(Boolean)
-    .map(p => `<p style="margin:0 0 14px 0;font-size:13px;line-height:1.65;color:#1E293B;">${p.replace(/\n/g, '<br/>')}</p>`).join('')
+  const PREVIEW_TYPE_MAP: Record<string, { color: string; bg: string; border: string; dot: string; label: string }> = {
+    credit:      { color: '#047857', bg: '#ECFDF5', border: '#A7F3D0', dot: '#10B981', label: 'CREDIT ALERT' },
+    debit:       { color: '#002B5B', bg: '#F1F5F9', border: '#CBD5E1', dot: '#002B5B', label: 'DEBIT ALERT' },
+    security:    { color: '#92400E', bg: '#FFFBEB', border: '#FDE68A', dot: '#D97706', label: 'SECURITY NOTICE' },
+    newsletter:  { color: '#0052CC', bg: '#EBF2FF', border: '#BFDBFE', dot: '#0052CC', label: 'NEWSLETTER' },
+    article:     { color: '#002B5B', bg: '#EBF2FF', border: '#BFDBFE', dot: '#002B5B', label: 'FINANCIAL ARTICLE' },
+    promotion:   { color: '#0052CC', bg: '#EBF2FF', border: '#BFDBFE', dot: '#0052CC', label: 'SPECIAL OFFER' },
+    system:      { color: '#002B5B', bg: '#F1F5F9', border: '#CBD5E1', dot: '#0052CC', label: 'SYSTEM UPDATE' },
+    information: { color: '#0052CC', bg: '#EBF2FF', border: '#BFDBFE', dot: '#0052CC', label: 'ACCOUNT UPDATE' },
+    custom:      { color: '#0052CC', bg: '#EBF2FF', border: '#BFDBFE', dot: '#0052CC', label: 'ACCOUNT NOTICE' },
+  }
+  const t = PREVIEW_TYPE_MAP[type] || PREVIEW_TYPE_MAP.custom
+  const safeSubject = escapePreviewHtml(subject || 'Account Notice')
+  const safeRecipient = escapePreviewHtml(recipientName || 'Valued Client')
+
+  const paragraphs = body
+    .split(/\r?\n\s*\r?\n+/)
+    .map(p => p.trim())
+    .filter(Boolean)
+    .map(p => `<p style="margin:0 0 14px 0;font-size:15px;line-height:1.68;color:#334155;">${escapePreviewHtml(p).replace(/\r?\n/g, '<br/>')}</p>`)
+    .join('')
 
   const amtNum = parseFloat(amount)
-  const amtHTML = (type === 'credit' || type === 'debit') && amtNum ? `
-    <div style="background:${cat.bg};border:2px solid #002B5B;border-left:5px solid #0052CC;border-radius:0px;padding:16px;margin-bottom:18px;">
-      <p style="font-size:10px;color:#002B5B;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin:0 0 4px 0;font-family:monospace;">
-        Amount ${type === 'credit' ? 'Credited' : 'Debited'}
+  const amtHTML = (type === 'credit' || type === 'debit') && Number.isFinite(amtNum) && amtNum > 0 ? `
+    <div style="background:${t.bg};border:1px solid ${t.border};border-left:4px solid ${type === 'credit' ? '#059669' : '#002B5B'};border-radius:12px;padding:18px 20px;margin:0 0 20px 0;">
+      <p style="font-size:11px;color:${type === 'credit' ? '#047857' : '#002B5B'};font-weight:700;text-transform:uppercase;letter-spacing:0.8px;margin:0 0 6px 0;">
+        AMOUNT ${type === 'credit' ? 'CREDITED' : 'DEBITED'}
       </p>
-      <p style="font-size:26px;font-weight:800;color:${type === 'credit' ? '#0052CC' : '#002B5B'};font-family:monospace;margin:0;">
-        ${type === 'credit' ? '+' : '-'}$${amtNum.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} <span style="font-size:12px;color:#475569;">USD</span>
+      <p style="font-size:${isMobile ? '24px' : '28px'};font-weight:800;line-height:1.2;color:${type === 'credit' ? '#047857' : '#002B5B'};margin:0;word-break:break-word;">
+        ${type === 'credit' ? '+' : '-'}$${amtNum.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} <span style="font-size:14px;font-weight:600;color:#475569;">USD</span>
       </p>
     </div>` : ''
 
@@ -114,48 +176,83 @@ function buildPreviewHTML(
     ? attachments
         .filter(a => a.contentType.startsWith('image/') && a.previewUrl)
         .map(a => `
-          <div style="border:2px solid #002B5B;background:#F8FAFC;padding:6px;margin:12px 0;">
-            <img src="${a.previewUrl}" alt="${a.filename}" style="max-width:100%;height:auto;display:block;" />
-            <p style="margin:4px 0 0 0;font-size:10px;font-family:'Segoe UI',Arial,sans-serif;color:#475569;">${a.filename}</p>
+          <div style="border:1px solid #E2E8F0;border-radius:12px;background:#F8FAFC;padding:6px;margin:14px 0;">
+            <img src="${a.previewUrl}" alt="Blue Ridge Bank Attachment" style="width:100%;max-width:100%;height:auto;display:block;border-radius:8px;" />
           </div>
         `).join('')
     : ''
 
-  const attSummary = attachments.length > 0 ? `
-    <div style="background:#EBF2FF;border:1px solid #93C5FD;border-left:4px solid #002B5B;padding:10px 14px;margin-top:14px;">
-      <p style="margin:0 0 4px 0;font-size:10px;font-family:'Segoe UI',Arial,sans-serif;font-weight:700;color:#002B5B;text-transform:uppercase;">
-        Attachments (${attachments.length})
-      </p>
-      ${attachments.map(a => `<p style="margin:2px 0;font-size:11px;font-family:'Segoe UI',Arial,sans-serif;color:#1E3A5F;">&bull; <strong>${a.filename}</strong> (${formatBytes(a.size)})</p>`).join('')}
-    </div>
-  ` : ''
+  let attSummary = ''
+  if (attachments.length > 0) {
+    const counts = new Map<string, number>()
+    for (const a of attachments) {
+      const key = a.typeLabel.replace(/ Attachment$/, '')
+      counts.set(key, (counts.get(key) || 0) + 1)
+    }
+    const breakdown = Array.from(counts.entries())
+      .map(([label, count]) => `${count} ${label}${count > 1 && !label.endsWith('s') ? 's' : ''}`)
+      .join(', ')
+    attSummary = `
+      <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-left:4px solid #0052CC;border-radius:12px;padding:14px 16px;margin-top:18px;">
+        <p style="margin:0 0 4px 0;font-size:11px;font-weight:700;color:#002B5B;text-transform:uppercase;letter-spacing:0.6px;">
+          Attached Files (${attachments.length})
+        </p>
+        <p style="margin:0;font-size:13px;line-height:1.5;color:#475569;">
+          ${escapePreviewHtml(breakdown)} &mdash; available for download in your email client.
+        </p>
+      </div>`
+  }
+
+  const outerPad = isMobile ? '12px 8px' : '24px 12px'
+  const cardRadius = isMobile ? '12px' : '16px'
+  const padHeader = isMobile ? '20px 18px' : '24px 28px'
+  const padBody = isMobile ? '22px 18px' : '28px 28px 24px 28px'
+  const padFooter = isMobile ? '20px 18px' : '22px 28px'
+  const subjSize = isMobile ? '18px' : '20px'
+  const btnStyle = isMobile
+    ? 'display:block;width:100%;box-sizing:border-box;text-align:center;background:#0052CC;color:#FFFFFF;padding:14px 18px;border-radius:10px;font-size:14px;font-weight:700;line-height:1.2;'
+    : 'display:inline-block;background:#0052CC;color:#FFFFFF;padding:13px 26px;border-radius:10px;font-size:14px;font-weight:700;line-height:1.2;'
 
   return `
-    <div style="font-family:'Segoe UI',Arial,sans-serif;background:#F2F5F9;padding:16px;border-radius:0px;">
-      <div style="background:#FFFFFF;border:2px solid #002B5B;border-radius:0px;">
-        <div style="background:#001F42;padding:8px 20px;border-bottom:1px solid #1E3A5F;font-family:'Segoe UI',Arial,sans-serif;font-size:9px;color:#93C5FD;letter-spacing:0.8px;font-weight:700;">
-          BLUE RIDGE BANK &bull; OFFICIAL NOTIFICATION
-        </div>
-        <div style="background:#002B5B;padding:18px 20px;border-bottom:4px solid #0052CC;display:flex;align-items:center;justify-content:space-between;">
-          <div style="display:flex;align-items:center;gap:10px;">
-            <img src="/logo.png" alt="Logo" style="width:32px;height:32px;object-fit:contain;background:#FFFFFF;border:1px solid #60A5FA;padding:1px;" />
-            <span style="color:#FFFFFF;font-size:16px;font-weight:800;text-transform:uppercase;letter-spacing:0.5px;">BLUE RIDGE <span style="color:#60A5FA;">BANK</span></span>
+    <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#EEF3FA;padding:${outerPad};">
+      <div style="max-width:600px;width:100%;margin:0 auto;background:#FFFFFF;border:1px solid #DCE5F2;border-radius:${cardRadius};overflow:hidden;">
+        <div style="height:4px;background:linear-gradient(90deg,#002B5B 0%,#0052CC 60%,#3B82F6 100%);"></div>
+        <div style="background:#002B5B;padding:${padHeader};display:flex;align-items:center;gap:12px;">
+          <div style="width:40px;height:40px;background:#FFFFFF;border-radius:10px;padding:3px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+            <img src="/logo.png" alt="Blue Ridge Bank" style="width:34px;height:34px;object-fit:contain;display:block;border-radius:6px;" />
           </div>
-          <span style="background:#0052CC;color:#FFFFFF;border:1px solid #60A5FA;padding:4px 10px;border-radius:0px;font-size:10px;font-weight:700;font-family:'Segoe UI',Arial,sans-serif;text-transform:uppercase;">${cat.label}</span>
+          <div>
+            <span style="color:#FFFFFF;font-size:18px;font-weight:800;text-transform:uppercase;letter-spacing:0.4px;display:block;line-height:1.15;">BLUE RIDGE <span style="color:#60A5FA;">BANK</span></span>
+            <span style="color:#BFDBFE;font-size:12px;display:block;margin-top:2px;line-height:1.2;">Personal &amp; Business Banking</span>
+          </div>
         </div>
-        <div style="padding:22px 20px;">
-          <p style="font-size:11px;font-family:'Segoe UI',Arial,sans-serif;color:#0052CC;font-weight:700;margin:0 0 4px 0;">${subject || 'Account Notice'}</p>
-          <p style="font-size:15px;font-weight:700;color:#002B5B;margin:0 0 16px 0;padding-bottom:10px;border-bottom:1px solid #E2E8F0;">Dear ${recipientName || 'Valued Client'},</p>
+        <div style="padding:${padBody};">
+          <div style="margin-bottom:14px;">
+            <span style="display:inline-block;background:${t.bg};border:1px solid ${t.border};color:${t.color};border-radius:999px;padding:5px 12px;font-size:11px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;line-height:1.2;">
+              <span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:${t.dot};vertical-align:middle;margin-right:6px;"></span>${escapePreviewHtml(t.label)}
+            </span>
+          </div>
+          <h1 style="font-size:${subjSize};line-height:1.35;font-weight:700;color:#0A192F;margin:0 0 18px 0;word-break:break-word;">${safeSubject}</h1>
+          <div style="border-top:1px solid #E2E8F0;height:1px;margin:0 0 18px 0;"></div>
+          <p style="font-size:15px;font-weight:700;color:#002B5B;margin:0 0 14px 0;">Dear ${safeRecipient},</p>
           ${amtHTML}
-          <div style="color:#1E293B;font-size:13px;line-height:1.65;">${paragraphs || '<p style="color:#94A3B8;">Your message will appear here…</p>'}</div>
+          <div style="color:#334155;font-size:15px;line-height:1.68;word-break:break-word;">${paragraphs || '<p style="color:#94A3B8;">Your message will appear here…</p>'}</div>
           ${inlineImgs}
           ${attSummary}
         </div>
-        <div style="background:#F8FAFC;padding:14px 20px;border-top:1px solid #CBD5E1;border-bottom:1px solid #CBD5E1;text-align:right;">
-          <span style="background:#0052CC;color:#FFFFFF;padding:8px 18px;border-radius:0px;font-size:11px;font-weight:700;letter-spacing:0.4px;display:inline-block;">Open Online Banking →</span>
+        <div style="background:#F8FAFC;padding:${isMobile ? '18px' : '22px 28px'};border-top:1px solid #E2E8F0;">
+          <p style="margin:0 0 14px 0;font-size:13px;line-height:1.5;color:#475569;">Manage your account balance, activity, and statements securely:</p>
+          <span style="${btnStyle}">Open Online Banking &rarr;</span>
         </div>
-        <div style="background:#002B5B;padding:14px 20px;color:#BFDBFE;">
-          <p style="font-size:10px;color:#BFDBFE;margin:0;">© ${new Date().getFullYear()} Blue ridge Bank · support@theblueridges.com</p>
+        <div style="background:#002B5B;padding:${padFooter};color:#BFDBFE;">
+          <p style="font-size:12px;line-height:1.6;color:#BFDBFE;margin:0 0 10px 0;">
+            <strong style="color:#FFFFFF;text-transform:uppercase;letter-spacing:0.4px;">Blue Ridge Bank</strong> &bull; Personal &amp; Business Banking<br/>
+            Customer Support: <span style="color:#93C5FD;text-decoration:underline;font-weight:600;">support@theblueridges.com</span>
+          </p>
+          <div style="border-top:1px solid #1E3A5F;padding-top:12px;">
+            <p style="font-size:11px;line-height:1.5;color:#93C5FD;margin:0 0 6px 0;">Security Reminder: Blue Ridge Bank will never ask for your password, PIN, or security code by email.</p>
+            <p style="font-size:11px;line-height:1.4;color:#93C5FD;margin:0;">&copy; ${new Date().getFullYear()} Blue Ridge Bank. All rights reserved.</p>
+          </div>
         </div>
       </div>
     </div>`
@@ -183,7 +280,8 @@ export default function AdminEmailPage() {
   const [amount,       setAmount]       = useState('')
   const [attachments,  setAttachments]  = useState<OutboundAttachment[]>([])
   const [embedImages,  setEmbedImages]  = useState(true)
-  const [showPreview,  setShowPreview]  = useState(false)
+  const [showPreview,   setShowPreview]   = useState(false)
+  const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop')
   const [sending,      setSending]      = useState(false)
   const [lastResult,   setLastResult]   = useState<any>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -301,7 +399,7 @@ export default function AdminEmailPage() {
     setSelectedUser(null)
     setCustomEmail(cleanEmail)
     setSubject(replySubj)
-    setBody(`Thank you for contacting Blue ridge Bank Support.\n\nRegarding your message ("${origSubject}"):\n\n`)
+    setBody(`Thank you for contacting Blue Ridge Bank Support.\n\nRegarding your message ("${origSubject}"):\n\n`)
     setActiveTab('compose')
     toast(`Replying to ${cleanEmail}`, 'info')
   }
@@ -346,7 +444,7 @@ export default function AdminEmailPage() {
     for (let i = 0; i < fileList.length; i++) {
       const file = fileList[i]
       if (file.size > 15 * 1024 * 1024) {
-        toast(`${file.name} exceeds 15 MB limit.`, 'error')
+        toast('A selected file exceeds the 15 MB limit.', 'error')
         continue
       }
       const dataUrl = await new Promise<string>((resolve, reject) => {
@@ -357,11 +455,17 @@ export default function AdminEmailPage() {
       })
       const base64Idx = dataUrl.indexOf('base64,')
       const pureBase64 = base64Idx !== -1 ? dataUrl.slice(base64Idx + 7) : dataUrl
-      const contentType = file.type || 'application/octet-stream'
+      const contentType = (file.type || 'application/octet-stream').toLowerCase().split(';')[0].trim()
+      const nameParts = file.name.split('.')
+      const rawExt = nameParts.length > 1 ? nameParts[nameParts.length - 1].toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12) : ''
+      const ext = PREVIEW_MIME_TO_EXT[contentType] || rawExt || 'bin'
+      const display = getEmailAttachmentDisplay(contentType, ext)
 
       newItems.push({
         id: `${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`,
-        filename: file.name,
+        filename: `attachment.${ext}`,
+        ext,
+        typeLabel: display.label,
         contentType,
         size: file.size,
         content: pureBase64,
@@ -823,7 +927,7 @@ export default function AdminEmailPage() {
                   onChange={e => setBody(e.target.value)}
                 />
                 <p className="text-[11px] text-slate-400 mt-1">
-                  Separate paragraphs with a blank line. The Blue ridge Bank header, logo, and footer are added automatically.
+                  Separate paragraphs with a blank line. The Blue Ridge Bank header, logo, and footer are added automatically.
                 </p>
               </div>
 
@@ -876,7 +980,7 @@ export default function AdminEmailPage() {
                 {/* Attached files list */}
                 {attachments.length > 0 && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
-                    {attachments.map(att => {
+                    {attachments.map((att, idx) => {
                       const isImg = att.contentType.startsWith('image/')
                       return (
                         <div
@@ -887,7 +991,7 @@ export default function AdminEmailPage() {
                           {isImg && att.previewUrl ? (
                             <img
                               src={att.previewUrl}
-                              alt={att.filename}
+                              alt={att.typeLabel}
                               className="w-11 h-11 object-cover border flex-shrink-0"
                               style={{ borderColor: '#0052CC' }}
                             />
@@ -900,9 +1004,9 @@ export default function AdminEmailPage() {
                             </div>
                           )}
                           <div className="flex-1 min-w-0">
-                            <p className="text-xs font-bold truncate" style={{ color: '#002B5B' }}>{att.filename}</p>
+                            <p className="text-xs font-bold truncate" style={{ color: '#002B5B' }}>{att.typeLabel} #{idx + 1}</p>
                             <p className="text-[10px] font-mono text-slate-500">
-                              {att.contentType} · {formatBytes(att.size)}
+                              {att.ext.toUpperCase()} · {formatBytes(att.size)} · Auto-renamed on send
                             </p>
                           </div>
                           <button
@@ -966,26 +1070,53 @@ export default function AdminEmailPage() {
             {/* Live HTML preview */}
             {showPreview && (
               <div className="card space-y-3">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-bold uppercase tracking-wider font-mono" style={{ color: '#002B5B' }}>
-                    Live Email Preview — Exactly how the recipient sees it
-                  </p>
-                  <span className="text-[11px] text-slate-400">Updates as you type</span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider font-mono" style={{ color: '#002B5B' }}>
+                      Live Email Preview — Exactly how the recipient sees it
+                    </p>
+                    <span className="text-[11px] text-slate-400">Updates as you type</span>
+                  </div>
+                  <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewDevice('desktop')}
+                      className={clsx(
+                        'px-2.5 py-1 rounded-md transition-colors cursor-pointer',
+                        previewDevice === 'desktop' ? 'bg-[#002B5B] text-white' : 'text-slate-600 hover:text-[#002B5B]'
+                      )}
+                    >
+                      Desktop
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewDevice('mobile')}
+                      className={clsx(
+                        'px-2.5 py-1 rounded-md transition-colors cursor-pointer',
+                        previewDevice === 'mobile' ? 'bg-[#002B5B] text-white' : 'text-slate-600 hover:text-[#002B5B]'
+                      )}
+                    >
+                      Mobile 375px
+                    </button>
+                  </div>
                 </div>
-                <div
-                  className="overflow-hidden border border-slate-200"
-                  dangerouslySetInnerHTML={{
-                    __html: buildPreviewHTML(
-                      category.id,
-                      subject,
-                      body,
-                      amount,
-                      selectedUser ? `${selectedUser.firstName} ${selectedUser.lastName}` : 'Valued Client',
-                      attachments,
-                      embedImages
-                    ),
-                  }}
-                />
+                <div className={clsx('transition-all', previewDevice === 'mobile' && 'max-w-[375px] mx-auto shadow-md rounded-2xl overflow-hidden')}>
+                  <div
+                    className="overflow-hidden border border-slate-200"
+                    dangerouslySetInnerHTML={{
+                      __html: buildPreviewHTML(
+                        category.id,
+                        subject,
+                        body,
+                        amount,
+                        selectedUser ? `${selectedUser.firstName} ${selectedUser.lastName}` : 'Valued Client',
+                        attachments,
+                        embedImages,
+                        previewDevice === 'mobile'
+                      ),
+                    }}
+                  />
+                </div>
               </div>
             )}
 

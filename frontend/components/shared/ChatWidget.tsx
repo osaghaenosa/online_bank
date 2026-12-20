@@ -21,6 +21,7 @@ import {
   CHAT_FILE_ACCEPT,
   ChatAttachmentCard,
   formatBytes,
+  getFileCategoryLabel,
   validateChatFileSelection,
 } from '@/components/shared/ChatAttachmentCard'
 import { UploadScrutinyModal } from '@/components/shared/UploadScrutinyModal'
@@ -231,7 +232,7 @@ export function ChatWidget() {
               <div className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-[#002B5B] ${connected ? 'bg-[#10B981]' : 'bg-slate-400'}`} />
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-white text-sm font-display font-bold truncate">Blue ridge Support</p>
+              <p className="text-white text-sm font-display font-bold truncate">Blue Ridge Support</p>
               <p className="text-[11px] text-blue-200 flex items-center gap-1.5">
                 <span className={`w-1.5 h-1.5 rounded-full ${connected ? 'bg-[#10B981]' : 'bg-slate-400'}`} />
                 {connected ? 'Banking Manager Online' : 'Connecting…'}
@@ -274,7 +275,7 @@ export function ChatWidget() {
             {messages.length === 0 && (
               <div className="flex justify-start">
                 <div className="max-w-[90%] px-4 py-3 text-sm rounded-2xl rounded-bl-sm bg-white shadow-card border border-slate-200/60 space-y-2">
-                  <p className="font-semibold text-xs text-[#002B5B]">Blue ridge Bank Support Desk</p>
+                  <p className="font-semibold text-xs text-[#002B5B]">Blue Ridge Bank Support Desk</p>
                   <p className="text-xs text-slate-600 leading-relaxed">
                     Hello {user.firstName}, how can our banking support desk assist you today? You can also securely attach images, videos, PDFs, or Word documents using the paperclip button below.
                   </p>
@@ -391,7 +392,7 @@ export function ChatWidget() {
               {filePreviewUrl ? (
                 <img
                   src={filePreviewUrl}
-                  alt={selectedFile.name}
+                  alt="Selected attachment"
                   className="w-10 h-10 rounded-lg object-cover border border-slate-200 flex-shrink-0"
                 />
               ) : (
@@ -404,7 +405,7 @@ export function ChatWidget() {
                 </div>
               )}
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold text-[#002B5B] truncate">{selectedFile.name}</p>
+                <p className="text-xs font-semibold text-[#002B5B] truncate">{getFileCategoryLabel(selectedFile)}</p>
                 <p className="text-[10px] text-slate-500">
                   {formatBytes(selectedFile.size)} · Ready to scan &amp; send
                 </p>

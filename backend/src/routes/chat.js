@@ -20,6 +20,7 @@ router.get('/admin/room/:userId',              adminOnly, ctrl.getAdminRoomHisto
 router.get('/admin/uploads',                   adminOnly, ctrl.getAdminUploads);
 router.patch('/admin/attachments/:id/scrutiny',adminOnly, ctrl.reviewAttachment);
 router.delete('/admin/attachments/:id',        adminOnly, ctrl.deleteAttachment);
+router.patch('/admin/message/:id',             adminOnly, ctrl.editMessage);
 router.delete('/admin/message/:id',            adminOnly, ctrl.deleteMessage);
 
 module.exports = router;

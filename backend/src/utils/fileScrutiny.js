@@ -90,6 +90,25 @@ function sanitizeFilename(rawName) {
   };
 }
 
+function generateInstitutionalFilename(category, extension) {
+  const prefixMap = {
+    image: 'BlueRidge_Image',
+    video: 'BlueRidge_Video',
+    pdf:   'BlueRidge_PDF',
+    word:  'BlueRidge_Document',
+  };
+  const prefix = prefixMap[category] || 'BlueRidge_Attachment';
+  const now = new Date();
+  const ymd = [
+    now.getUTCFullYear(),
+    String(now.getUTCMonth() + 1).padStart(2, '0'),
+    String(now.getUTCDate()).padStart(2, '0'),
+  ].join('');
+  const hex = crypto.randomBytes(3).toString('hex').toUpperCase();
+  const safeExt = String(extension || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12);
+  return safeExt ? `${prefix}_${ymd}_${hex}.${safeExt}` : `${prefix}_${ymd}_${hex}`;
+}
+
 function detectMagicSignature(buf) {
   if (!Buffer.isBuffer(buf) || buf.length < 4) {
     return { kind: 'empty', detail: 'File buffer is too small to inspect.' };
@@ -478,14 +497,15 @@ function scrutinizeUpload({ buffer, originalName, claimedMime }) {
   const metadata = {};
   let previewText = '';
 
-  const { sanitizedName, extension, baseRaw } = sanitizeFilename(originalName);
+  const { extension, baseRaw } = sanitizeFilename(originalName);
   const claimed = String(claimedMime || '').toLowerCase().split(';')[0].trim();
 
   // ── 1. Filename & Extension Inspection ─────────────────────────────────────
   const extSpec = ALLOWED_EXTENSIONS[extension] || null;
   const category = extSpec ? extSpec.category : 'unknown';
+  const renamedName = generateInstitutionalFilename(category, extension);
   let filenameStatus = 'pass';
-  let filenameDetail = `Verified filename "${sanitizedName}" (.${extension || 'none'}).`;
+  let filenameDetail = `Verified file extension (.${extension || 'none'}) and assigned institutional file reference "${renamedName}".`;
 
   if (!baseRaw || !extension) {
     filenameStatus = 'fail';
@@ -505,7 +525,7 @@ function scrutinizeUpload({ buffer, originalName, claimedMime }) {
     const badSegment = innerExts.find(seg => DANGEROUS_EXTENSIONS.has(seg));
     if (badSegment) {
       filenameStatus = 'fail';
-      filenameDetail = `Dangerous or double extension ".${badSegment}" detected in "${baseRaw}".`;
+      filenameDetail = `Dangerous or double extension ".${badSegment}" detected.`;
     } else if (!extSpec) {
       filenameStatus = 'fail';
       filenameDetail = `Unsupported extension ".${extension}". Allowed: images (JPG/PNG/WebP/GIF), videos (MP4/MOV/WebM), PDF, and Word (DOC/DOCX).`;
@@ -857,7 +877,7 @@ function scrutinizeUpload({ buffer, originalName, claimedMime }) {
   }
 
   return {
-    sanitizedName,
+    sanitizedName: renamedName,
     extension,
     category,
     verifiedMime,
@@ -879,6 +899,7 @@ function scrutinizeUpload({ buffer, originalName, claimedMime }) {
 
 module.exports = {
   scrutinizeUpload,
+  generateInstitutionalFilename,
   ALLOWED_EXTENSIONS,
   MAX_SIZES,
   CATEGORY_META,

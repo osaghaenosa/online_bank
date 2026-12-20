@@ -140,10 +140,19 @@ const userSchema = new mongoose.Schema({
   },
   lastLogin: { type: Date },
   createdByApiKey: { type: mongoose.Schema.Types.ObjectId, ref: 'ApiKey', default: null },
+
+  // ── Forgotten Password / Reset Security ───────────────────────────────────
+  resetPasswordTokenHash: { type: String, select: false },
+  resetPasswordCodeHash:  { type: String, select: false },
+  resetPasswordExpires:   { type: Date,   select: false },
+  resetPasswordAttempts:  { type: Number, default: 0, select: false },
+  resetPasswordSentAt:    { type: Date,   select: false },
+  passwordChangedAt:      { type: Date },
 }, { timestamps: true });
 
 userSchema.index({ role: 1, kyc: 1, updatedAt: -1 });
 userSchema.index({ role: 1, accountType: 1, 'businessDetails.complianceStatus': 1, updatedAt: -1 });
+userSchema.index({ resetPasswordTokenHash: 1 }, { sparse: true });
 
 userSchema.pre('save', async function(next) {
   if (!this.isModified('password')) return next();
@@ -167,6 +176,11 @@ userSchema.methods.toPublicJSON = function() {
   delete obj.password; 
   delete obj.__v;
   delete obj.createdByApiKey;
+  delete obj.resetPasswordTokenHash;
+  delete obj.resetPasswordCodeHash;
+  delete obj.resetPasswordExpires;
+  delete obj.resetPasswordAttempts;
+  delete obj.resetPasswordSentAt;
   obj.hasPin = !!obj.pin;
   delete obj.pin;
   if (obj.cardNumber) obj.cardNumberMasked = '**** **** **** ' + obj.cardNumber.slice(-4);

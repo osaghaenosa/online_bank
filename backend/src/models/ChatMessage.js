@@ -9,6 +9,8 @@ const chatMessageSchema = new mongoose.Schema({
   attachment:{ type: mongoose.Schema.Types.ObjectId, ref: 'ChatAttachment', default: null },
   read:      { type: Boolean, default: false },
   readAt:    { type: Date },
+  edited:    { type: Boolean, default: false },
+  editedAt:  { type: Date },
   deleted:   { type: Boolean, default: false },
   deletedAt: { type: Date },
 }, { timestamps: true });

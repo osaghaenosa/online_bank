@@ -1,10 +1,10 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/store/auth'
 import { BrandLogo } from '@/components/shared/BrandLogo'
-import { Eye, EyeOff, ArrowRight, ShieldCheck, Lock, Building2, Mail } from 'lucide-react'
+import { Eye, EyeOff, ArrowRight, ShieldCheck, Lock, Building2, Mail, CheckCircle2 } from 'lucide-react'
 
 export default function LoginPage() {
   const [email, setEmail] = useState('')
@@ -12,8 +12,15 @@ export default function LoginPage() {
   const [show, setShow] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [resetSuccess, setResetSuccess] = useState(false)
   const { login, toast } = useAuth()
   const router = useRouter()
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('reset') === 'success') {
+      setResetSuccess(true)
+    }
+  }, [])
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -132,6 +139,13 @@ export default function LoginPage() {
             </p>
           </div>
 
+          {resetSuccess && (
+            <div className="mb-5 p-3.5 rounded-2xl text-xs sm:text-sm font-medium bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center gap-2">
+              <CheckCircle2 size={16} className="text-emerald-600 flex-shrink-0" />
+              <span>Password updated successfully. Sign in with your new password.</span>
+            </div>
+          )}
+
           {error && (
             <div className="mb-5 p-3.5 rounded-2xl text-xs sm:text-sm font-medium bg-red-50 border border-red-200 text-red-700">
               {error}
@@ -162,8 +176,8 @@ export default function LoginPage() {
                 <label className="text-xs font-semibold text-slate-700">
                   Security Password
                 </label>
-                <Link href="/contact" className="text-xs font-semibold text-[#0052CC] hover:underline">
-                  Reset credentials?
+                <Link href="/auth/forgot-password" className="text-xs font-semibold text-[#0052CC] hover:underline">
+                  Forgot password?
                 </Link>
               </div>
               <div className="relative">

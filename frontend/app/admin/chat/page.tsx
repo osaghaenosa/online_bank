@@ -7,7 +7,9 @@ import {
   CHAT_FILE_ACCEPT,
   ChatAttachmentCard,
   formatBytes,
+  getAttachmentCategoryLabel,
   getAutomatedStatusMeta,
+  getFileCategoryLabel,
   getReviewStatusMeta,
   getRiskLevelMeta,
   validateChatFileSelection,
@@ -33,6 +35,8 @@ import {
   Eye,
   AlertCircle,
   Ban,
+  Pencil,
+  Check,
 } from 'lucide-react'
 
 interface Room {
@@ -99,9 +103,17 @@ export default function AdminChatPage() {
   // ── Scrutiny Inspector Modal ──────────────────────────────────────────────
   const [inspectingAtt, setInspectingAtt] = useState<ChatAttachmentInfo | null>(null)
 
-  const bottomRef    = useRef<HTMLDivElement>(null)
-  const inputRef     = useRef<HTMLTextAreaElement>(null)
-  const fileInputRef = useRef<HTMLInputElement>(null)
+  // ── Admin Inline Edit / Delete State ──────────────────────────────────────
+  const [editingMsgId,       setEditingMsgId]       = useState<string | null>(null)
+  const [editDraft,          setEditDraft]          = useState('')
+  const [savingEdit,         setSavingEdit]         = useState(false)
+  const [confirmDeleteMsgId, setConfirmDeleteMsgId] = useState<string | null>(null)
+  const [deletingMsgId,      setDeletingMsgId]      = useState<string | null>(null)
+
+  const bottomRef       = useRef<HTMLDivElement>(null)
+  const inputRef        = useRef<HTMLTextAreaElement>(null)
+  const fileInputRef    = useRef<HTMLInputElement>(null)
+  const prevMsgCountRef = useRef(0)
 
   const activeRoomRef = useRef<Room | null>(null)
   useEffect(() => { activeRoomRef.current = activeRoom }, [activeRoom])
@@ -199,14 +211,21 @@ export default function AdminChatPage() {
     loadUploadsRef.current()
   }, [])
 
+  const handleMessageEdited = useCallback((msg: ChatMsg) => {
+    setRoomMsgs(prev => prev.map(m => (m._id === msg._id ? msg : m)))
+    setRooms(prev => prev.map(r => (r.lastMessage?._id === msg._id ? { ...r, lastMessage: msg } : r)))
+  }, [])
+
   const handleMessageDeleted = useCallback((payload: { messageId: string; roomId: string }) => {
     setRoomMsgs(prev => prev.filter(m => m._id !== payload.messageId))
+    setEditingMsgId(prev => (prev === payload.messageId ? null : prev))
+    setConfirmDeleteMsgId(prev => (prev === payload.messageId ? null : prev))
     loadRoomsRef.current()
     loadUploadsRef.current()
   }, [])
 
   const handleAttachmentBlocked = useCallback((att: ChatAttachmentInfo) => {
-    toast(`Blocked unsafe upload (${att.sanitizedName}) from ${att.uploaderName}`, 'error')
+    toast(`Blocked unsafe ${getAttachmentCategoryLabel(att.category).toLowerCase()} from ${att.uploaderName}`, 'error')
     loadUploadsRef.current()
   }, [toast])
 
@@ -217,6 +236,7 @@ export default function AdminChatPage() {
     roomId: activeRoom?.user._id,
     onNewMessage: handleNewMessage,
     onAttachmentUpdated: handleAttachmentUpdated,
+    onMessageEdited: handleMessageEdited,
     onMessageDeleted: handleMessageDeleted,
     onAttachmentBlocked: handleAttachmentBlocked,
   })
@@ -228,6 +248,9 @@ export default function AdminChatPage() {
     setInput('')
     setSelectedFile(null)
     setBlockAlert(null)
+    setEditingMsgId(null)
+    setEditDraft('')
+    setConfirmDeleteMsgId(null)
     setRoomMsgs([])
     try {
       const d = await api.chat.adminRoom(room.user._id)
@@ -247,11 +270,12 @@ export default function AdminChatPage() {
     }
   }
 
-  // ── Auto-scroll ───────────────────────────────────────────────────────────
+  // ── Auto-scroll only when new messages arrive or room loads ──────────────
   useEffect(() => {
-    if (viewMode === 'conversations') {
+    if (viewMode === 'conversations' && roomMsgs.length > prevMsgCountRef.current) {
       setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 50)
     }
+    prevMsgCountRef.current = roomMsgs.length
   }, [roomMsgs, viewMode])
 
   useEffect(() => {
@@ -353,15 +377,54 @@ export default function AdminChatPage() {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); handleSend() }
   }
 
+  const startEditMessage = (msg: ChatMsg) => {
+    setConfirmDeleteMsgId(null)
+    setEditingMsgId(msg._id)
+    setEditDraft(msg.message || '')
+  }
+
+  const cancelEditMessage = () => {
+    setEditingMsgId(null)
+    setEditDraft('')
+  }
+
+  const saveEditMessage = async (msg: ChatMsg) => {
+    const trimmed = editDraft.trim()
+    if (!trimmed && !msg.attachment) {
+      toast('Message text cannot be empty', 'error')
+      return
+    }
+    setSavingEdit(true)
+    try {
+      const res = await api.chat.editMessage(msg._id, trimmed)
+      const updated: ChatMsg = res.message
+      setRoomMsgs(prev => prev.map(m => (m._id === updated._id ? updated : m)))
+      setRooms(prev => prev.map(r => (r.lastMessage?._id === updated._id ? { ...r, lastMessage: updated } : r)))
+      setEditingMsgId(null)
+      setEditDraft('')
+      toast('Message updated', 'success')
+    } catch (err: any) {
+      toast(err.message || 'Failed to update message', 'error')
+    } finally {
+      setSavingEdit(false)
+    }
+  }
+
   const handleDeleteMessage = async (msgId: string) => {
-    if (!confirm('Delete this message? Any attached file will also be purged. This cannot be undone.')) return
+    setDeletingMsgId(msgId)
     try {
       await api.chat.deleteMessage(msgId)
       setRoomMsgs(prev => prev.filter(m => m._id !== msgId))
+      setConfirmDeleteMsgId(null)
+      if (editingMsgId === msgId) cancelEditMessage()
       loadRooms()
       loadUploads()
       toast('Message deleted', 'success')
-    } catch (err: any) { toast(err.message, 'error') }
+    } catch (err: any) {
+      toast(err.message || 'Failed to delete message', 'error')
+    } finally {
+      setDeletingMsgId(null)
+    }
   }
 
   const handleQuickReview = async (att: ChatAttachmentInfo, status: 'approved' | 'rejected') => {
@@ -403,7 +466,7 @@ export default function AdminChatPage() {
     const prefix = msg.senderRole === 'admin' ? 'You: ' : ''
     if (msg.attachment) {
       const tag = `[${msg.attachment.category.toUpperCase()}]`
-      return `${prefix}${tag} ${msg.message || msg.attachment.sanitizedName}`
+      return `${prefix}${tag} ${msg.message || getAttachmentCategoryLabel(msg.attachment.category)}`
     }
     return prefix + msg.message
   }
@@ -692,20 +755,13 @@ export default function AdminChatPage() {
                     </div>
                   ) : roomMsgs.map((msg, i) => {
                     const isAdmin = msg.senderRole === 'admin'
+                    const isEditing = editingMsgId === msg._id
+                    const isConfirmingDelete = confirmDeleteMsgId === msg._id
+                    const isDeleting = deletingMsgId === msg._id
                     return (
                       <div key={msg._id || i} className={`flex items-end gap-1.5 group ${isAdmin ? 'justify-end' : 'justify-start'}`}>
-                        {!isAdmin && (
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteMessage(msg._id)}
-                            className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded-lg hover:bg-red-100 text-red-400 hover:text-red-600 flex-shrink-0 mb-1 cursor-pointer"
-                            title="Delete message"
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        )}
                         <div
-                          className={`max-w-[78%] rounded-2xl px-3.5 py-2.5 text-sm space-y-2 ${isAdmin ? 'rounded-tr-sm' : 'rounded-tl-sm'}`}
+                          className={`${isEditing ? 'w-full max-w-[85%]' : 'max-w-[78%]'} rounded-2xl px-3.5 py-2.5 text-sm space-y-2 ${isAdmin ? 'rounded-tr-sm' : 'rounded-tl-sm'}`}
                           style={{
                             background: isAdmin ? '#0052CC' : 'var(--color-bg)',
                             color: isAdmin ? '#fff' : 'var(--color-text)',
@@ -729,27 +785,137 @@ export default function AdminChatPage() {
                             />
                           )}
 
-                          {msg.message && (
-                            <p className="leading-relaxed break-words whitespace-pre-wrap">{msg.message}</p>
+                          {isEditing ? (
+                            <div className="space-y-2">
+                              <textarea
+                                autoFocus
+                                rows={Math.min(6, Math.max(2, editDraft.split('\n').length))}
+                                maxLength={2000}
+                                value={editDraft}
+                                onChange={e => setEditDraft(e.target.value)}
+                                onKeyDown={e => {
+                                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                                    e.preventDefault()
+                                    saveEditMessage(msg)
+                                  } else if (e.key === 'Escape') {
+                                    e.preventDefault()
+                                    cancelEditMessage()
+                                  }
+                                }}
+                                placeholder={msg.attachment ? 'Edit attachment caption (optional)…' : 'Edit message text…'}
+                                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs sm:text-sm text-[#0A192F] leading-snug outline-none resize-y min-h-[54px] max-h-[160px]"
+                                disabled={savingEdit}
+                              />
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={savingEdit}
+                                  onClick={cancelEditMessage}
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors disabled:opacity-50 ${
+                                    isAdmin
+                                      ? 'bg-white/15 hover:bg-white/25 text-white'
+                                      : 'bg-white border border-slate-200 hover:bg-slate-100 text-slate-700'
+                                  }`}
+                                >
+                                  <X size={12} />
+                                  <span>Cancel</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={savingEdit}
+                                  onClick={() => saveEditMessage(msg)}
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors disabled:opacity-50 ${
+                                    isAdmin
+                                      ? 'bg-white text-[#0052CC] hover:bg-blue-50'
+                                      : 'bg-[#0052CC] text-white hover:bg-[#003D99]'
+                                  }`}
+                                >
+                                  <Check size={12} />
+                                  <span>{savingEdit ? 'Saving…' : 'Save'}</span>
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            msg.message && (
+                              <p className="leading-relaxed break-words whitespace-pre-wrap">{msg.message}</p>
+                            )
                           )}
 
-                          <p
-                            className={`text-[10px] ${isAdmin ? 'text-white/60 text-right' : ''}`}
-                            style={{ color: isAdmin ? undefined : 'var(--color-muted)' }}
-                          >
-                            {new Date(msg.createdAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
-                          </p>
+                          {/* Footer: timestamp, edited indicator, and admin-only edit/delete controls */}
+                          <div className="flex items-center justify-between gap-2 pt-0.5 flex-wrap">
+                            <p
+                              className={`text-[10px] ${isAdmin ? 'text-white/65' : ''}`}
+                              style={{ color: isAdmin ? undefined : 'var(--color-muted)' }}
+                            >
+                              {new Date(msg.createdAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+                              {msg.edited && <span className="ml-1 opacity-85">· edited</span>}
+                            </p>
+
+                            {!isEditing && (
+                              isConfirmingDelete ? (
+                                <div
+                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg text-[10px] font-semibold ${
+                                    isAdmin
+                                      ? 'bg-red-950/60 text-white border border-red-300/40'
+                                      : 'bg-red-50 text-red-800 border border-red-200'
+                                  }`}
+                                >
+                                  <span>Delete?</span>
+                                  <button
+                                    type="button"
+                                    disabled={isDeleting}
+                                    onClick={() => handleDeleteMessage(msg._id)}
+                                    className="px-1.5 py-0.5 rounded bg-red-600 hover:bg-red-700 text-white font-bold cursor-pointer disabled:opacity-50"
+                                  >
+                                    {isDeleting ? '…' : 'Yes'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isDeleting}
+                                    onClick={() => setConfirmDeleteMsgId(null)}
+                                    className={`px-1.5 py-0.5 rounded cursor-pointer ${
+                                      isAdmin ? 'hover:bg-white/15 text-white/85' : 'hover:bg-red-100 text-slate-600'
+                                    }`}
+                                  >
+                                    No
+                                  </button>
+                                </div>
+                              ) : (
+                                <div className="flex items-center gap-1 opacity-85 sm:opacity-55 sm:group-hover:opacity-100 transition-opacity">
+                                  <button
+                                    type="button"
+                                    onClick={() => startEditMessage(msg)}
+                                    className={`p-1 rounded-md transition-colors cursor-pointer ${
+                                      isAdmin
+                                        ? 'text-white/80 hover:text-white hover:bg-white/15'
+                                        : 'text-slate-500 hover:text-[#0052CC] hover:bg-blue-50'
+                                    }`}
+                                    title={msg.attachment ? 'Edit caption' : 'Edit message'}
+                                    aria-label="Edit message"
+                                  >
+                                    <Pencil size={12} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingMsgId(null)
+                                      setConfirmDeleteMsgId(msg._id)
+                                    }}
+                                    className={`p-1 rounded-md transition-colors cursor-pointer ${
+                                      isAdmin
+                                        ? 'text-white/80 hover:text-red-200 hover:bg-red-500/30'
+                                        : 'text-slate-500 hover:text-red-600 hover:bg-red-50'
+                                    }`}
+                                    title="Delete message"
+                                    aria-label="Delete message"
+                                  >
+                                    <Trash2 size={12} />
+                                  </button>
+                                </div>
+                              )
+                            )}
+                          </div>
                         </div>
-                        {isAdmin && (
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteMessage(msg._id)}
-                            className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded-lg hover:bg-red-100 text-red-400 hover:text-red-600 flex-shrink-0 mb-1 cursor-pointer"
-                            title="Delete message"
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        )}
                       </div>
                     )
                   })}
@@ -804,7 +970,7 @@ export default function AdminChatPage() {
                     {filePreviewUrl ? (
                       <img
                         src={filePreviewUrl}
-                        alt={selectedFile.name}
+                        alt="Selected attachment"
                         className="w-10 h-10 rounded-lg object-cover border border-slate-200 flex-shrink-0"
                       />
                     ) : (
@@ -817,7 +983,7 @@ export default function AdminChatPage() {
                       </div>
                     )}
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold text-[#002B5B] truncate">{selectedFile.name}</p>
+                      <p className="text-xs font-semibold text-[#002B5B] truncate">{getFileCategoryLabel(selectedFile)}</p>
                       <p className="text-[10px] text-slate-500">
                         {formatBytes(selectedFile.size)} · Ready to scan &amp; send
                       </p>
@@ -871,7 +1037,7 @@ export default function AdminChatPage() {
                       uploading
                         ? 'Scrutinizing & uploading…'
                         : selectedFile
-                          ? `Add caption for ${selectedFile.name}… (Shift+Enter for new line)`
+                          ? 'Add an optional caption… (Shift+Enter for new line)'
                           : connected
                             ? `Reply to ${activeRoom.user.firstName}… (Shift+Enter for new line)`
                             : 'Connecting…'
@@ -950,7 +1116,7 @@ export default function AdminChatPage() {
                   <input
                     value={uploadSearch}
                     onChange={(e) => setUploadSearch(e.target.value)}
-                    placeholder="Search filename, uploader, or SHA-256…"
+                    placeholder="Search file reference, uploader, or SHA-256…"
                     className="w-full rounded-xl border pl-9 pr-3 py-2 text-xs outline-none"
                     style={{ background: 'var(--color-bg)', borderColor: 'var(--color-border)', color: 'var(--color-text)' }}
                   />
@@ -1061,7 +1227,7 @@ export default function AdminChatPage() {
                       {att.category === 'image' && att.accessible ? (
                         <img
                           src={api.chat.attachmentFileUrl(att._id)}
-                          alt={att.sanitizedName}
+                          alt={getAttachmentCategoryLabel(att.category)}
                           className="w-full h-full object-cover"
                         />
                       ) : att.reviewStatus === 'blocked' ? (
@@ -1085,8 +1251,11 @@ export default function AdminChatPage() {
                           onClick={() => setInspectingAtt(att)}
                           className="font-bold text-sm text-[#002B5B] hover:text-[#0052CC] hover:underline truncate max-w-md cursor-pointer"
                         >
-                          {att.sanitizedName}
+                          {getAttachmentCategoryLabel(att.category)}
                         </button>
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-mono font-bold text-slate-600 uppercase">
+                          {att.extension ? att.extension.toUpperCase() : 'FILE'}
+                        </span>
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${reviewMeta.badgeClass}`}>
                           {reviewMeta.label}
                         </span>

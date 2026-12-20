@@ -69,6 +69,8 @@ export interface ChatMsg {
   message: string
   attachment?: ChatAttachmentInfo | null
   read: boolean
+  edited?: boolean
+  editedAt?: string | null
   createdAt: string
 }
 
@@ -78,6 +80,7 @@ interface UseChatOptions {
   role: 'user' | 'admin'
   onNewMessage?: (msg: ChatMsg) => void
   onAttachmentUpdated?: (att: ChatAttachmentInfo) => void
+  onMessageEdited?: (msg: ChatMsg) => void
   onMessageDeleted?: (payload: { messageId: string; roomId: string }) => void
   onAttachmentBlocked?: (att: ChatAttachmentInfo) => void
 }
@@ -88,6 +91,7 @@ export function useChat({
   role,
   onNewMessage,
   onAttachmentUpdated,
+  onMessageEdited,
   onMessageDeleted,
   onAttachmentBlocked,
 }: UseChatOptions) {
@@ -103,6 +107,9 @@ export function useChat({
 
   const onAttachmentUpdatedRef = useRef(onAttachmentUpdated)
   useEffect(() => { onAttachmentUpdatedRef.current = onAttachmentUpdated }, [onAttachmentUpdated])
+
+  const onMessageEditedRef = useRef(onMessageEdited)
+  useEffect(() => { onMessageEditedRef.current = onMessageEdited }, [onMessageEdited])
 
   const onMessageDeletedRef = useRef(onMessageDeleted)
   useEffect(() => { onMessageDeletedRef.current = onMessageDeleted }, [onMessageDeleted])
@@ -154,6 +161,11 @@ export function useChat({
         prev.map(m => (m.attachment?._id === att._id ? { ...m, attachment: att } : m))
       )
       onAttachmentUpdatedRef.current?.(att)
+    })
+
+    socket.on('message_edited', (msg: ChatMsg) => {
+      setMessages(prev => prev.map(m => (m._id === msg._id ? msg : m)))
+      onMessageEditedRef.current?.(msg)
     })
 
     socket.on('message_deleted', (payload: { messageId: string; roomId: string }) => {

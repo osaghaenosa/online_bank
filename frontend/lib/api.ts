@@ -24,6 +24,10 @@ export const api = {
   auth: {
     register:       (body: object) => req('/auth/register',  { method: 'POST', body: JSON.stringify(body) }),
     login:          (body: object) => req('/auth/login',     { method: 'POST', body: JSON.stringify(body) }),
+    forgotPassword: (email: string) => req('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }),
+    verifyResetToken: (token: string) => req(`/auth/reset-password/verify?token=${encodeURIComponent(token)}`),
+    resetPassword:  (body: { token?: string; email?: string; code?: string; password: string }) =>
+      req('/auth/reset-password', { method: 'POST', body: JSON.stringify(body) }),
     me:             ()             => req('/auth/me'),
     updateProfile:  (body: object) => req('/auth/profile',   { method: 'PATCH', body: JSON.stringify(body) }),
     changePassword: (body: object) => req('/auth/password',  { method: 'PATCH', body: JSON.stringify(body) }),
@@ -194,7 +198,12 @@ export const api = {
     history:       ()              => req('/chat/history'),
     adminRooms:    ()              => req('/chat/admin/rooms'),
     adminRoom:     (userId: string)=> req(`/chat/admin/room/${userId}`),
-    deleteMessage: (id: string)    => req(`/chat/admin/message/${id}`, { method: 'DELETE' }),
+    editMessage:   (id: string, message: string) =>
+      req(`/chat/admin/message/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ message }),
+      }),
+    deleteMessage: (id: string)    => req(`/chat/admin/message/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     upload: async (file: File, opts?: { message?: string; toUserId?: string }) => {
       const fd = new FormData()
       fd.append('file', file)

@@ -1,7 +1,127 @@
 // ── Resend HTTP API & SDK — Sending + Receiving (No Webhooks Required) ────────
+const crypto = require('crypto');
 const { Resend } = require('resend');
 
 const RESEND_API_BASE = 'https://api.resend.com';
+
+const MIME_TO_EXT = {
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/pjpeg': 'jpg',
+  'image/png': 'png',
+  'image/x-png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+  'application/pdf': 'pdf',
+  'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/vnd.ms-excel': 'xls',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'text/csv': 'csv',
+  'text/plain': 'txt',
+  'application/zip': 'zip',
+  'application/x-zip-compressed': 'zip',
+  'video/mp4': 'mp4',
+  'video/quicktime': 'mov',
+  'video/webm': 'webm',
+};
+
+const BLOCKED_EMAIL_EXTS = new Set([
+  'exe', 'bat', 'cmd', 'sh', 'js', 'php', 'html', 'htm', 'svg', 'msi', 'dll', 'vbs', 'ps1',
+]);
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function normalizeBrandName(value) {
+  const trimmed = String(value || '').trim();
+  if (!trimmed) return 'Blue Ridge Bank';
+  return trimmed
+    .replace(/\bblur\s*ridge\b/gi, 'Blue Ridge')
+    .replace(/\bblue\s*ridge\b/gi, 'Blue Ridge');
+}
+
+function fixBrandText(value) {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/\bblur\s*ridge\b/gi, 'Blue Ridge')
+    .replace(/\bBlue\s+ridge\b/g, 'Blue Ridge');
+}
+
+function inferDisplayCategory(contentType, ext) {
+  if (contentType.startsWith('image/')) return { prefix: 'Image', display: 'Image' };
+  if (contentType === 'application/pdf' || ext === 'pdf') return { prefix: 'PDF', display: 'PDF Document' };
+  if (ext === 'doc' || ext === 'docx') return { prefix: 'Document', display: 'Word Document' };
+  if (ext === 'xls' || ext === 'xlsx' || ext === 'csv') return { prefix: 'Spreadsheet', display: 'Spreadsheet' };
+  if (contentType.startsWith('video/')) return { prefix: 'Video', display: 'Video' };
+  if (ext === 'txt') return { prefix: 'Document', display: 'Text Document' };
+  return { prefix: 'File', display: 'File Attachment' };
+}
+
+function renameEmailAttachment(att, index = 0) {
+  const contentType = String(att?.contentType || att?.content_type || 'application/octet-stream')
+    .toLowerCase()
+    .split(';')[0]
+    .trim() || 'application/octet-stream';
+
+  let ext = MIME_TO_EXT[contentType] || '';
+  if (!ext) {
+    const rawName = String(att?.filename || '');
+    const lastDot = rawName.lastIndexOf('.');
+    if (lastDot > -1) {
+      const candidate = rawName.slice(lastDot + 1).toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (candidate && !BLOCKED_EMAIL_EXTS.has(candidate)) {
+        ext = candidate.slice(0, 12);
+      }
+    }
+  }
+  if (!ext || BLOCKED_EMAIL_EXTS.has(ext)) {
+    ext = 'bin';
+  }
+
+  const { prefix, display } = inferDisplayCategory(contentType, ext);
+  const now = new Date();
+  const ymd = [
+    now.getUTCFullYear(),
+    String(now.getUTCMonth() + 1).padStart(2, '0'),
+    String(now.getUTCDate()).padStart(2, '0'),
+  ].join('');
+  const hex4 = crypto.randomBytes(2).toString('hex').toUpperCase();
+  const filename = `BlueRidge_${prefix}_${ymd}_${index + 1}_${hex4}.${ext}`;
+
+  return {
+    filename,
+    ext,
+    contentType,
+    displayCategory: display,
+  };
+}
+
+function formatBodyHTML(bodyHTML) {
+  const raw = fixBrandText(String(bodyHTML || '').trim());
+  if (!raw) return '';
+
+  const pStyle = 'margin:0 0 14px 0;font-size:15px;line-height:1.68;color:#334155;';
+  if (/<(?:p|div|table|ul|ol|li|h[1-6]|blockquote)\b/i.test(raw)) {
+    return raw
+      .replace(/<p\b[^>]*>\s*(?:&nbsp;|<br\s*\/?>)?\s*<\/p>/gi, '')
+      .replace(/<p(?:\s[^>]*)?>/gi, `<p style="${pStyle}">`)
+      .trim();
+  }
+
+  return raw
+    .split(/\r?\n\s*\r?\n+/)
+    .map(chunk => chunk.trim())
+    .filter(Boolean)
+    .map(chunk => `<p style="${pStyle}">${chunk.replace(/\r?\n/g, '<br/>')}</p>`)
+    .join('');
+}
 
 function getApiKey() {
   const apiKey = process.env.RESEND_API_KEY?.trim();
@@ -56,73 +176,106 @@ function normalizeBase64(str) {
   return idx !== -1 ? str.slice(idx + 7).trim() : str.trim();
 }
 
-// ── Branded Institutional HTML Template (Solid Blue, Sharp Corners, Zero Gradients) ──
-function buildEmailHTML({ type, subject, recipientName, bodyHTML, amount, accountNumber, attachments = [], embedImages = true }) {
+// ── Modern Responsive Blue Ridge Bank HTML Email Template ────────────────────
+function buildEmailHTML({
+  type,
+  subject,
+  recipientName,
+  bodyHTML,
+  amount,
+  accountNumber,
+  attachments = [],
+  embedImages = true,
+  highlightCode,
+  highlightCodeLabel,
+  ctaUrl,
+  ctaLabel,
+  ctaHint,
+}) {
   const primaryBlue = '#002B5B';
   const accentBlue  = '#0052CC';
-  const darkBlue    = '#001F42';
 
   const TYPE_MAP = {
-    credit:      { color: '#0052CC', bg: '#EBF2FF', border: '#93C5FD', label: 'CREDIT ALERT' },
-    debit:       { color: '#002B5B', bg: '#F1F5F9', border: '#CBD5E1', label: 'DEBIT ALERT' },
-    security:    { color: '#B45309', bg: '#FEF3C7', border: '#FCD34D', label: 'SECURITY NOTICE' },
-    newsletter:  { color: '#0052CC', bg: '#EBF2FF', border: '#93C5FD', label: 'NEWSLETTER' },
-    article:     { color: '#002B5B', bg: '#EBF2FF', border: '#93C5FD', label: 'FINANCIAL ARTICLE' },
-    promotion:   { color: '#0052CC', bg: '#EBF2FF', border: '#93C5FD', label: 'SPECIAL OFFER' },
-    system:      { color: '#002B5B', bg: '#F1F5F9', border: '#CBD5E1', label: 'SYSTEM UPDATE' },
-    information: { color: '#0052CC', bg: '#EBF2FF', border: '#93C5FD', label: 'ACCOUNT UPDATE' },
-    custom:      { color: '#0052CC', bg: '#EBF2FF', border: '#93C5FD', label: (subject || 'ACCOUNT NOTICE').toUpperCase().slice(0, 32) },
+    credit:      { color: '#047857', bg: '#ECFDF5', border: '#A7F3D0', dot: '#10B981', label: 'CREDIT ALERT' },
+    debit:       { color: '#002B5B', bg: '#F1F5F9', border: '#CBD5E1', dot: '#002B5B', label: 'DEBIT ALERT' },
+    security:    { color: '#92400E', bg: '#FFFBEB', border: '#FDE68A', dot: '#D97706', label: 'SECURITY NOTICE' },
+    alert:       { color: '#0052CC', bg: '#EBF2FF', border: '#BFDBFE', dot: '#0052CC', label: 'ACCOUNT ALERT' },
+    newsletter:  { color: '#0052CC', bg: '#EBF2FF', border: '#BFDBFE', dot: '#0052CC', label: 'NEWSLETTER' },
+    article:     { color: '#002B5B', bg: '#EBF2FF', border: '#BFDBFE', dot: '#002B5B', label: 'FINANCIAL ARTICLE' },
+    promotion:   { color: '#0052CC', bg: '#EBF2FF', border: '#BFDBFE', dot: '#0052CC', label: 'SPECIAL OFFER' },
+    system:      { color: '#002B5B', bg: '#F1F5F9', border: '#CBD5E1', dot: '#0052CC', label: 'SYSTEM UPDATE' },
+    information: { color: '#0052CC', bg: '#EBF2FF', border: '#BFDBFE', dot: '#0052CC', label: 'ACCOUNT UPDATE' },
+    custom:      { color: '#0052CC', bg: '#EBF2FF', border: '#BFDBFE', dot: '#0052CC', label: 'ACCOUNT NOTICE' },
   };
 
-  const t           = TYPE_MAP[type] || TYPE_MAP.custom;
-  const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
-  const year        = new Date().getFullYear();
-  const formattedBody = String(bodyHTML || '')
-    .split(/\n\n+/)
-    .map(p => `<p style="margin:0 0 16px 0;font-size:14px;line-height:1.7;color:#1E293B;">${p.replace(/\n/g, '<br/>')}</p>`)
-    .join('');
+  const t             = TYPE_MAP[type] || TYPE_MAP.custom;
+  const frontendUrl   = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
+  const year          = new Date().getFullYear();
+  const cleanSubject  = fixBrandText(String(subject || 'Account Notice').trim());
+  const safeSubject   = escapeHtml(cleanSubject);
+  const safeRecipient = recipientName ? escapeHtml(String(recipientName).trim()) : '';
+  const actionUrl     = escapeHtml(ctaUrl || `${frontendUrl}/dashboard`);
+  const actionLabel   = ctaLabel || 'Open Online Banking &rarr;';
+  const actionHint    = fixBrandText(ctaHint || 'Manage your account balance, activity, and statements securely:');
+  const formattedBody = formatBodyHTML(bodyHTML);
 
-  const amtBox = (type === 'credit' || type === 'debit') && amount ? `
-    <table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px 0;border-collapse:collapse;">
+  const plainSnippet = formattedBody
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 90);
+  const preheaderText = escapeHtml(plainSnippet ? `${cleanSubject} — ${plainSnippet}` : cleanSubject);
+
+  const highlightCodeBox = highlightCode ? `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:20px 0 22px 0;border-collapse:collapse;">
       <tr>
-        <td style="background:${t.bg};border:2px solid ${primaryBlue};border-left:6px solid ${accentBlue};border-radius:0px;padding:20px 24px;">
-          <table width="100%" cellpadding="0" cellspacing="0">
-            <tr>
-              <td>
-                <p style="font-size:11px;color:${primaryBlue};font-weight:700;text-transform:uppercase;letter-spacing:0.8px;margin:0 0 6px 0;font-family:'Segoe UI',Helvetica,Arial,sans-serif;">
-                  ${type === 'credit' ? 'Amount Credited' : 'Amount Debited'}
-                </p>
-                <p style="font-size:32px;font-weight:800;color:${type === 'credit' ? accentBlue : primaryBlue};font-family:'Segoe UI',Helvetica,Arial,sans-serif;margin:0;">
-                  ${type === 'credit' ? '+' : '-'}$${parseFloat(amount).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} <span style="font-size:14px;font-weight:600;color:#475569;">USD</span>
-                </p>
-              </td>
-              ${accountNumber ? `
-              <td align="right" valign="bottom">
-                <span style="display:inline-block;background:${primaryBlue};color:#FFFFFF;padding:5px 10px;font-family:'Segoe UI',Helvetica,Arial,sans-serif;font-size:11px;font-weight:700;border-radius:0px;">
-                  Account ••••${String(accountNumber).slice(-4)}
-                </span>
-              </td>` : ''}
-            </tr>
-          </table>
+        <td align="center" style="background:#F0F6FF;border:1px solid #BFDBFE;border-radius:14px;padding:22px 16px;">
+          <p style="margin:0 0 8px 0;font-size:11px;font-weight:700;color:${primaryBlue};text-transform:uppercase;letter-spacing:1.2px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+            ${escapeHtml(highlightCodeLabel || 'ONE-TIME SECURITY CODE')}
+          </p>
+          <p class="brb-otp-code" style="margin:0 0 8px 0;font-size:28px;font-weight:800;color:${primaryBlue};letter-spacing:6px;line-height:1.2;font-family:'Courier New',Courier,monospace;word-break:break-all;">
+            ${escapeHtml(highlightCode)}
+          </p>
+          <p style="margin:0;font-size:12px;color:#475569;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+            Valid for 15 minutes &bull; Single use only
+          </p>
         </td>
       </tr>
     </table>` : '';
 
-  // Inline image blocks (using CID references when images are attached and embedImages !== false)
+  const parsedAmt = parseFloat(amount);
+  const amtBox = (type === 'credit' || type === 'debit') && Number.isFinite(parsedAmt) && parsedAmt > 0 ? `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px 0;border-collapse:separate;border-spacing:0;">
+      <tr>
+        <td style="background:${t.bg};border:1px solid ${t.border};border-left:4px solid ${type === 'credit' ? '#059669' : primaryBlue};border-radius:12px;padding:18px 20px;">
+          <p style="font-size:11px;color:${type === 'credit' ? '#047857' : primaryBlue};font-weight:700;text-transform:uppercase;letter-spacing:0.8px;margin:0 0 6px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+            ${type === 'credit' ? 'AMOUNT CREDITED' : 'AMOUNT DEBITED'}
+          </p>
+          <p class="brb-amount" style="font-size:28px;font-weight:800;line-height:1.2;color:${type === 'credit' ? '#047857' : primaryBlue};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;margin:0;word-break:break-word;">
+            ${type === 'credit' ? '+' : '-'}$${parsedAmt.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} <span style="font-size:14px;font-weight:600;color:#475569;">USD</span>
+          </p>
+          ${accountNumber ? `
+          <p style="margin:10px 0 0 0;">
+            <span style="display:inline-block;background:${primaryBlue};color:#FFFFFF;padding:4px 10px;border-radius:999px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:11px;font-weight:600;">
+              Account &bull;&bull;&bull;&bull;${escapeHtml(String(accountNumber).slice(-4))}
+            </span>
+          </p>` : ''}
+        </td>
+      </tr>
+    </table>` : '';
+
+  // Inline image blocks (CID references, zero filename captions)
   const imageAttachments = Array.isArray(attachments)
     ? attachments.filter(a => a && a.contentType && a.contentType.startsWith('image/') && a.cid)
     : [];
 
   const inlineImagesHTML = embedImages && imageAttachments.length > 0 ? `
-    <table width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;border-collapse:collapse;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0 8px 0;border-collapse:collapse;">
       ${imageAttachments.map(img => `
         <tr>
-          <td style="padding:0 0 14px 0;">
-            <div style="border:2px solid ${primaryBlue};background:#F8FAFC;padding:8px;">
-              <img src="cid:${img.cid}" alt="${img.filename || 'Attached Image'}" style="max-width:100%;height:auto;display:block;border:0;" />
-              <p style="margin:6px 0 0 0;font-size:11px;font-family:'Segoe UI',Helvetica,Arial,sans-serif;color:#475569;">
-                ${img.filename || 'Attached Image'}
-              </p>
+          <td style="padding:0 0 12px 0;">
+            <div style="border:1px solid #E2E8F0;border-radius:12px;background:#F8FAFC;padding:6px;">
+              <img src="cid:${escapeHtml(img.cid)}" alt="Blue Ridge Bank Attachment" style="display:block;width:100%;max-width:100%;height:auto;border:0;border-radius:8px;" />
             </div>
           </td>
         </tr>
@@ -130,166 +283,206 @@ function buildEmailHTML({ type, subject, recipientName, bodyHTML, amount, accoun
     </table>
   ` : '';
 
-  // Attachment manifest summary block when files/images are included
-  const attachmentsSummaryHTML = Array.isArray(attachments) && attachments.length > 0 ? `
-    <table width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 8px 0;border-collapse:collapse;">
-      <tr>
-        <td style="background:#EBF2FF;border:1px solid #93C5FD;border-left:4px solid ${primaryBlue};padding:12px 16px;">
-          <p style="margin:0 0 6px 0;font-size:11px;font-family:'Segoe UI',Helvetica,Arial,sans-serif;font-weight:700;color:${primaryBlue};text-transform:uppercase;letter-spacing:0.6px;">
-            Attachments (${attachments.length})
-          </p>
-          ${attachments.map(att => `
-            <p style="margin:3px 0;font-size:12px;font-family:'Segoe UI',Helvetica,Arial,sans-serif;color:#1E3A5F;">
-              &bull; <strong>${att.filename}</strong>
+  // Generic attachment summary notice (NO filenames anywhere in HTML)
+  const validAttachments = Array.isArray(attachments) ? attachments.filter(Boolean) : [];
+  let attachmentsSummaryHTML = '';
+  if (validAttachments.length > 0) {
+    const counts = new Map();
+    for (const att of validAttachments) {
+      const ct = String(att.contentType || att.content_type || '').toLowerCase();
+      const label = att.displayCategory || inferDisplayCategory(ct, '').display;
+      counts.set(label, (counts.get(label) || 0) + 1);
+    }
+    const breakdown = Array.from(counts.entries())
+      .map(([label, count]) => `${count} ${label}${count > 1 && !label.endsWith('s') ? 's' : ''}`)
+      .join(', ');
+
+    attachmentsSummaryHTML = `
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0 4px 0;border-collapse:separate;border-spacing:0;">
+        <tr>
+          <td style="background:#F8FAFC;border:1px solid #E2E8F0;border-left:4px solid ${accentBlue};border-radius:12px;padding:14px 16px;">
+            <p style="margin:0 0 4px 0;font-size:11px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-weight:700;color:${primaryBlue};text-transform:uppercase;letter-spacing:0.6px;">
+              Attached Files (${validAttachments.length})
             </p>
-          `).join('')}
-        </td>
-      </tr>
-    </table>
-  ` : '';
+            <p style="margin:0;font-size:13px;line-height:1.5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#475569;">
+              ${escapeHtml(breakdown)} &mdash; available for download in your email client.
+            </p>
+          </td>
+        </tr>
+      </table>
+    `;
+  }
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
-<title>${subject}</title>
+<meta http-equiv="X-UA-Compatible" content="IE=edge"/>
+<meta name="x-apple-disable-message-reformatting"/>
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no,url=no"/>
+<meta name="color-scheme" content="light only"/>
+<meta name="supported-color-schemes" content="light only"/>
+<title>${safeSubject}</title>
+<style>
+  body { margin: 0; padding: 0; background-color: #EEF3FA; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+  table, td { mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+  img { border: 0; outline: none; text-decoration: none; -ms-interpolation-mode: bicubic; max-width: 100%; }
+  a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; }
+  @media only screen and (max-width: 600px) {
+    .brb-outer { padding: 12px 8px !important; }
+    .brb-card { border-radius: 12px !important; }
+    .brb-header { padding: 20px 18px !important; }
+    .brb-body { padding: 22px 18px !important; }
+    .brb-cta-wrap { padding: 18px !important; }
+    .brb-footer { padding: 20px 18px !important; }
+    .brb-subject { font-size: 18px !important; line-height: 1.35 !important; }
+    .brb-amount { font-size: 24px !important; }
+    .brb-otp-code { font-size: 24px !important; letter-spacing: 4px !important; }
+    .brb-cta-btn { display: block !important; width: 100% !important; box-sizing: border-box !important; text-align: center !important; padding: 14px 18px !important; }
+  }
+</style>
 </head>
-<body style="margin:0;padding:0;background:#F2F5F9;font-family:'Segoe UI',Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;">
-<table width="100%" cellpadding="0" cellspacing="0" style="background:#F2F5F9;border-collapse:collapse;">
-<tr><td align="center" style="padding:28px 12px;">
+<body style="margin:0;padding:0;background-color:#EEF3FA;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;">
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#EEF3FA;">
+  ${preheaderText}&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;
+</div>
 
-<table width="620" cellpadding="0" cellspacing="0" style="max-width:620px;width:100%;background:#FFFFFF;border:2px solid ${primaryBlue};border-radius:0px;border-collapse:collapse;">
-
-  <!-- Top Utility Bar -->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#EEF3FA;border-collapse:collapse;">
   <tr>
-    <td style="background:${darkBlue};padding:10px 28px;border-bottom:1px solid #1E3A5F;">
-      <table width="100%" cellpadding="0" cellspacing="0">
+    <td align="center" class="brb-outer" style="padding:28px 12px;">
+      <!--[if mso]><table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="brb-card" style="max-width:600px;width:100%;margin:0 auto;background:#FFFFFF;border:1px solid #DCE5F2;border-radius:16px;overflow:hidden;border-collapse:separate;border-spacing:0;">
+
+        <!-- Top Accent Bar -->
         <tr>
-          <td style="font-family:'Segoe UI',Helvetica,Arial,sans-serif;font-size:10px;color:#93C5FD;letter-spacing:0.8px;font-weight:700;">
-            BLUE RIDGE BANK &bull; OFFICIAL NOTIFICATION
-          </td>
+          <td style="height:4px;line-height:4px;font-size:4px;background:${accentBlue};background-image:linear-gradient(90deg,${primaryBlue} 0%,${accentBlue} 60%,#3B82F6 100%);">&nbsp;</td>
         </tr>
-      </table>
-    </td>
-  </tr>
 
-  <!-- Main Institutional Header -->
-  <tr>
-    <td style="background:${primaryBlue};padding:24px 28px;border-bottom:4px solid ${accentBlue};">
-      <table width="100%" cellpadding="0" cellspacing="0">
+        <!-- Single-Column Brand Header -->
         <tr>
-          <td valign="middle">
-            <table cellpadding="0" cellspacing="0">
+          <td class="brb-header" style="background:${primaryBlue};padding:24px 28px;">
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
               <tr>
-                <td style="width:42px;height:42px;background:#FFFFFF;border:2px solid #60A5FA;text-align:center;vertical-align:middle;padding:0;">
-                  <img src="${frontendUrl}/logo.png" alt="BRB" width="38" height="38" style="display:block;width:38px;height:38px;object-fit:contain;border:0;" />
+                <td valign="middle" style="width:40px;height:40px;background:#FFFFFF;border-radius:10px;padding:3px;text-align:center;">
+                  <img src="${frontendUrl}/logo.png" alt="Blue Ridge Bank" width="34" height="34" style="display:block;width:34px;height:34px;object-fit:contain;border:0;border-radius:6px;" />
                 </td>
-                <td style="padding-left:12px;">
-                  <span style="color:#FFFFFF;font-size:20px;font-weight:800;letter-spacing:0.6px;text-transform:uppercase;display:block;line-height:1.1;">
+                <td valign="middle" style="padding-left:12px;">
+                  <span style="color:#FFFFFF;font-size:18px;font-weight:800;letter-spacing:0.4px;text-transform:uppercase;display:block;line-height:1.15;">
                     BLUE RIDGE <span style="color:#60A5FA;">BANK</span>
                   </span>
-                  <span style="color:#93C5FD;font-size:11px;font-family:'Segoe UI',Helvetica,Arial,sans-serif;letter-spacing:0.4px;display:block;margin-top:3px;">
+                  <span style="color:#BFDBFE;font-size:12px;letter-spacing:0.2px;display:block;margin-top:2px;line-height:1.2;">
                     Personal &amp; Business Banking
                   </span>
                 </td>
               </tr>
             </table>
           </td>
-          <td align="right" valign="middle">
-            <span style="display:inline-block;background:${accentBlue};color:#FFFFFF;border:1px solid #60A5FA;padding:6px 12px;border-radius:0px;font-family:'Segoe UI',Helvetica,Arial,sans-serif;font-size:10px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;">
-              ${t.label}
-            </span>
-          </td>
         </tr>
-      </table>
-    </td>
-  </tr>
 
-  <!-- Message Body -->
-  <tr>
-    <td style="background:#FFFFFF;padding:32px 28px 24px 28px;">
-      <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:20px;border-bottom:1px solid #E2E8F0;padding-bottom:12px;">
+        <!-- Message Body -->
         <tr>
-          <td>
-            <p style="font-size:12px;font-family:'Segoe UI',Helvetica,Arial,sans-serif;color:${accentBlue};font-weight:700;margin:0 0 4px 0;">
-              ${subject}
+          <td class="brb-body" style="background:#FFFFFF;padding:28px 28px 24px 28px;">
+            <div style="margin-bottom:14px;">
+              <span style="display:inline-block;background:${t.bg};border:1px solid ${t.border};color:${t.color};border-radius:999px;padding:5px 12px;font-size:11px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;line-height:1.2;">
+                <span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:${t.dot};vertical-align:middle;margin-right:6px;"></span>${escapeHtml(t.label)}
+              </span>
+            </div>
+
+            <h1 class="brb-subject" style="font-size:20px;line-height:1.35;font-weight:700;color:#0A192F;margin:0 0 18px 0;word-break:break-word;overflow-wrap:break-word;">
+              ${safeSubject}
+            </h1>
+
+            <div style="border-top:1px solid #E2E8F0;height:1px;line-height:1px;font-size:1px;margin:0 0 18px 0;">&nbsp;</div>
+
+            <p style="font-size:15px;font-weight:700;color:${primaryBlue};margin:0 0 14px 0;line-height:1.4;">
+              ${safeRecipient ? `Dear ${safeRecipient},` : 'Dear Valued Client,'}
             </p>
-            ${recipientName ? `<p style="font-size:16px;font-weight:700;color:${primaryBlue};margin:0;">Dear ${recipientName},</p>` : `<p style="font-size:16px;font-weight:700;color:${primaryBlue};margin:0;">Valued Client,</p>`}
+
+            ${amtBox}
+
+            <div style="font-size:15px;line-height:1.68;color:#334155;word-break:break-word;overflow-wrap:break-word;">
+              ${formattedBody}
+            </div>
+
+            ${highlightCodeBox}
+            ${inlineImagesHTML}
+            ${attachmentsSummaryHTML}
           </td>
         </tr>
+
+        <!-- Stacked Action Band -->
+        <tr>
+          <td class="brb-cta-wrap" style="background:#F8FAFC;padding:22px 28px;border-top:1px solid #E2E8F0;">
+            <p style="margin:0 0 14px 0;font-size:13px;line-height:1.5;color:#475569;">
+              ${actionHint}
+            </p>
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;width:100%;">
+              <tr>
+                <td align="left">
+                  <a href="${actionUrl}" class="brb-cta-btn"
+                    style="display:inline-block;background:${accentBlue};color:#FFFFFF;text-decoration:none;padding:13px 26px;border-radius:10px;font-size:14px;font-weight:700;line-height:1.2;">
+                    ${actionLabel}
+                  </a>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <!-- Footer -->
+        <tr>
+          <td class="brb-footer" style="background:${primaryBlue};padding:22px 28px;color:#BFDBFE;">
+            <p style="margin:0 0 10px 0;font-size:12px;line-height:1.6;color:#BFDBFE;">
+              <strong style="color:#FFFFFF;text-transform:uppercase;letter-spacing:0.4px;">Blue Ridge Bank</strong> &bull; Personal &amp; Business Banking<br/>
+              Customer Support: <a href="mailto:support@theblueridges.com" style="color:#93C5FD;text-decoration:underline;font-weight:600;">support@theblueridges.com</a>
+            </p>
+            <div style="border-top:1px solid #1E3A5F;padding-top:12px;margin-top:12px;">
+              <p style="margin:0 0 6px 0;font-size:11px;line-height:1.5;color:#93C5FD;">
+                Security Reminder: Blue Ridge Bank will never ask for your password, PIN, or security code by email.
+              </p>
+              <p style="margin:0;font-size:11px;line-height:1.4;color:#93C5FD;">
+                &copy; ${year} Blue Ridge Bank. All rights reserved.
+              </p>
+            </div>
+          </td>
+        </tr>
+
       </table>
-
-      ${amtBox}
-
-      <div style="font-size:14px;line-height:1.7;color:#1E293B;">
-        ${formattedBody}
-      </div>
-
-      ${inlineImagesHTML}
-      ${attachmentsSummaryHTML}
+      <!--[if mso]></td></tr></table><![endif]-->
     </td>
   </tr>
-
-  <!-- Action Bar -->
-  <tr>
-    <td style="background:#F8FAFC;padding:22px 28px;border-top:1px solid #CBD5E1;border-bottom:1px solid #CBD5E1;">
-      <table width="100%" cellpadding="0" cellspacing="0">
-        <tr>
-          <td valign="middle" style="font-size:12px;color:#475569;">
-            View your account balance, activity, and statements anytime:
-          </td>
-          <td align="right" valign="middle">
-            <a href="${frontendUrl}/dashboard"
-              style="display:inline-block;background:${accentBlue};color:#FFFFFF;text-decoration:none;padding:12px 24px;border-radius:0px;font-size:12px;font-weight:700;letter-spacing:0.4px;border:1px solid ${primaryBlue};">
-              Open Online Banking &rarr;
-            </a>
-          </td>
-        </tr>
-      </table>
-    </td>
-  </tr>
-
-  <!-- Security & Compliance Footer -->
-  <tr>
-    <td style="background:${primaryBlue};padding:22px 28px;color:#BFDBFE;">
-      <table width="100%" cellpadding="0" cellspacing="0">
-        <tr>
-          <td style="font-size:11px;line-height:1.6;color:#BFDBFE;">
-            <strong style="color:#FFFFFF;text-transform:uppercase;letter-spacing:0.5px;">Blue ridge Bank</strong> &bull; Personal &amp; Business Banking<br/>
-            Customer Support: <a href="mailto:support@theblueridges.com" style="color:#60A5FA;text-decoration:underline;font-weight:700;">support@theblueridges.com</a>
-          </td>
-        </tr>
-        <tr>
-          <td style="padding-top:12px;border-top:1px solid #1E3A5F;margin-top:12px;font-size:11px;font-family:'Segoe UI',Helvetica,Arial,sans-serif;color:#93C5FD;">
-            Reminder: Blue ridge Bank will never ask for your password or PIN by email. &copy; ${year} Blue ridge Bank. All rights reserved.
-          </td>
-        </tr>
-      </table>
-    </td>
-  </tr>
-
-</table>
-
-</td></tr>
 </table>
 </body>
 </html>`;
 }
 
-function buildPlainText({ recipientName, subject, bodyText, amount, type }) {
-  let out = `BLUE RIDGE BANK — ${subject}\n${'═'.repeat(50)}\n\n`;
+function buildPlainText({ recipientName, subject, bodyText, amount, type, highlightCode, highlightCodeLabel, ctaUrl, attachments = [] }) {
+  const cleanSubject = fixBrandText(String(subject || 'Account Notice').trim());
+  const cleanBody = fixBrandText(String(bodyText || ''));
+  let out = `BLUE RIDGE BANK — ${cleanSubject}\n${'═'.repeat(50)}\n\n`;
   if (recipientName) out += `Dear ${recipientName},\n\n`;
-  if ((type === 'credit' || type === 'debit') && amount) {
-    out += `Amount ${type === 'credit' ? 'Credited' : 'Debited'}: $${parseFloat(amount).toFixed(2)} USD\n\n`;
+  const parsedAmt = parseFloat(amount);
+  if ((type === 'credit' || type === 'debit') && Number.isFinite(parsedAmt) && parsedAmt > 0) {
+    out += `Amount ${type === 'credit' ? 'Credited' : 'Debited'}: $${parsedAmt.toFixed(2)} USD\n\n`;
   }
-  out += (bodyText || '') + '\n\n──────────────────────────────────────────────────\nBlue ridge Bank — support@theblueridges.com\n';
+  out += cleanBody;
+  if (highlightCode) {
+    out += `\n\n${highlightCodeLabel || 'ONE-TIME SECURITY CODE'}: ${highlightCode}\n(Valid for 15 minutes — single use only)`;
+  }
+  if (Array.isArray(attachments) && attachments.length > 0) {
+    out += `\n\nAttachments included: ${attachments.length} file${attachments.length === 1 ? '' : 's'}`;
+  }
+  if (ctaUrl) {
+    out += `\n\nAction Link: ${ctaUrl}`;
+  }
+  out += '\n\n──────────────────────────────────────────────────\nBlue Ridge Bank — support@theblueridges.com\n';
   return out;
 }
 
 // ── Send a single email via Resend HTTP API (supports file & image attachments) ──
 async function sendEmail(opts) {
-  const fromName = process.env.EMAIL_FROM_NAME || process.env.SMTP_FROM_NAME || 'Blue ridge Bank';
+  const fromName = normalizeBrandName(process.env.EMAIL_FROM_NAME || process.env.SMTP_FROM_NAME || 'Blue Ridge Bank');
   const fromEmail = process.env.EMAIL_FROM_EMAIL || process.env.SMTP_FROM_EMAIL || 'support@theblueridges.com';
   const recipients = (Array.isArray(opts.to) ? opts.to : [opts.to])
     .map(email => String(email || '').trim())
@@ -300,18 +493,23 @@ async function sendEmail(opts) {
   }
   if (!opts.subject?.trim()) throw new Error('Email subject is required');
 
-  // Normalize incoming attachments: [{ filename, content (base64), contentType }]
+  const normalizedSubject = fixBrandText(String(opts.subject).trim());
+  const normalizedBodyHTML = fixBrandText(opts.bodyHTML || '');
+  const normalizedBodyText = opts.bodyText ? fixBrandText(String(opts.bodyText)) : undefined;
+
+  // Rename every outbound attachment with an institutional Blue Ridge Bank filename
   const rawAttachments = Array.isArray(opts.attachments) ? opts.attachments : [];
   const preparedAttachments = rawAttachments
-    .filter(a => a && a.filename && a.content)
+    .filter(a => a && a.content)
     .map((att, idx) => {
-      const contentType = att.contentType || att.content_type || 'application/octet-stream';
-      const isImage = contentType.startsWith('image/');
+      const renamed = renameEmailAttachment(att, idx);
+      const isImage = renamed.contentType.startsWith('image/');
       const cid = isImage ? `brb-img-${idx + 1}-${Date.now()}` : undefined;
       return {
-        filename: String(att.filename),
+        filename: renamed.filename,
+        displayCategory: renamed.displayCategory,
         content: normalizeBase64(att.content),
-        contentType,
+        contentType: renamed.contentType,
         cid,
       };
     });
@@ -329,9 +527,18 @@ async function sendEmail(opts) {
   const payload = {
     from: `${fromName} <${fromEmail}>`,
     to: recipients,
-    subject: opts.subject,
-    html: buildEmailHTML({ ...opts, attachments: preparedAttachments }),
-    text: opts.bodyText || buildPlainText(opts),
+    subject: normalizedSubject,
+    html: buildEmailHTML({
+      ...opts,
+      subject: normalizedSubject,
+      bodyHTML: normalizedBodyHTML,
+      attachments: preparedAttachments,
+    }),
+    text: normalizedBodyText || buildPlainText({
+      ...opts,
+      subject: normalizedSubject,
+      attachments: preparedAttachments,
+    }),
   };
 
   if (opts.replyTo) {
@@ -421,6 +628,12 @@ async function getSentEmail(emailId) {
 }
 
 module.exports = {
+  buildEmailHTML,
+  buildPlainText,
+  normalizeBrandName,
+  fixBrandText,
+  renameEmailAttachment,
+  formatBodyHTML,
   sendEmail,
   sendBulkEmail,
   listReceivedEmails,

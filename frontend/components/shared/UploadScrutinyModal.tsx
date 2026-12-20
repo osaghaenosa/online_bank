@@ -25,6 +25,7 @@ import type { ChatAttachmentInfo } from '@/hooks/useChat'
 import { api, fmtDateTime } from '@/lib/api'
 import {
   formatBytes,
+  getAttachmentCategoryLabel,
   getAutomatedStatusMeta,
   getReviewStatusMeta,
   getRiskLevelMeta,
@@ -150,7 +151,7 @@ export function UploadScrutinyModal({
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="font-display font-bold text-sm sm:text-base text-[#002B5B] truncate max-w-[320px] sm:max-w-md">
-                  {currentAtt.sanitizedName}
+                  {getAttachmentCategoryLabel(currentAtt.category)}
                 </h3>
                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${reviewMeta.badgeClass}`}>
                   {reviewMeta.label}
@@ -277,7 +278,7 @@ export function UploadScrutinyModal({
                 <div className="flex-1 overflow-auto rounded-2xl border border-slate-200 bg-slate-900/5 p-3 flex items-center justify-center max-h-[62vh]">
                   <img
                     src={fileUrl}
-                    alt={currentAtt.sanitizedName}
+                    alt={getAttachmentCategoryLabel(currentAtt.category)}
                     style={zoom === 1 ? undefined : { width: `${zoom * 100}%`, maxWidth: 'none' }}
                     className={zoom === 1 ? 'max-w-full max-h-[56vh] object-contain rounded-lg shadow-sm' : 'rounded-lg shadow-sm'}
                   />
@@ -309,7 +310,7 @@ export function UploadScrutinyModal({
                 )}
                 <iframe
                   src={fileUrl}
-                  title={currentAtt.sanitizedName}
+                  title={getAttachmentCategoryLabel(currentAtt.category)}
                   className="w-full flex-1 min-h-[420px] h-[60vh] rounded-2xl border border-slate-200 bg-white"
                 />
               </div>
@@ -377,12 +378,16 @@ export function UploadScrutinyModal({
               <p className="font-bold text-[#002B5B]">File Metadata &amp; Fingerprint</p>
               <div className="grid grid-cols-2 gap-2.5 text-[11px]">
                 <div className="col-span-2">
-                  <span className="text-slate-400 block">Sanitized Filename</span>
-                  <span className="font-semibold text-[#002B5B] break-all">{currentAtt.sanitizedName}</span>
-                  {currentAtt.originalName && currentAtt.originalName !== currentAtt.sanitizedName && (
-                    <span className="text-[10px] text-amber-700 block mt-0.5">
-                      Original: {currentAtt.originalName}
-                    </span>
+                  {mode === 'admin' ? (
+                    <>
+                      <span className="text-slate-400 block">Assigned File Reference</span>
+                      <span className="font-semibold text-[#002B5B] break-all">{currentAtt.sanitizedName}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-slate-400 block">Attachment Type</span>
+                      <span className="font-semibold text-[#002B5B]">{getAttachmentCategoryLabel(currentAtt.category)}</span>
+                    </>
                   )}
                 </div>
                 <div>

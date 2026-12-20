@@ -40,6 +40,41 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
 
+export function getAttachmentCategoryLabel(category: ChatAttachmentInfo['category'] | string): string {
+  switch (String(category || '').toLowerCase()) {
+    case 'image':
+      return 'Image Attachment'
+    case 'video':
+      return 'Video Attachment'
+    case 'pdf':
+      return 'PDF Document'
+    case 'word':
+      return 'Word Document'
+    default:
+      return 'File Attachment'
+  }
+}
+
+export function getFileCategoryLabel(file: File): string {
+  const type = String(file.type || '').toLowerCase()
+  const parts = String(file.name || '').split('.')
+  const ext = parts.length > 1 ? parts[parts.length - 1].toLowerCase() : ''
+
+  if (type.startsWith('image/') || ['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(ext)) {
+    return 'Image attached'
+  }
+  if (type.startsWith('video/') || ['mp4', 'mov', 'webm'].includes(ext)) {
+    return 'Video attached'
+  }
+  if (type === 'application/pdf' || ext === 'pdf') {
+    return 'PDF document attached'
+  }
+  if (type.includes('word') || ['doc', 'docx'].includes(ext)) {
+    return 'Word document attached'
+  }
+  return 'File attached'
+}
+
 export function validateChatFileSelection(
   file: File
 ): { ok: true; category: 'image' | 'video' | 'pdf' | 'word'; ext: string } | { ok: false; error: string } {
@@ -153,7 +188,7 @@ export function ChatAttachmentCard({
             {attachment.deleted ? <Ban size={14} /> : <Lock size={14} />}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-bold text-red-900 truncate">{attachment.sanitizedName}</p>
+            <p className="text-xs font-bold text-red-900 truncate">{getAttachmentCategoryLabel(attachment.category)}</p>
             <p className="text-[10px] font-semibold text-red-700">
               {attachment.deleted ? 'Attachment Purged by Compliance' : 'Quarantined by Compliance'}
             </p>
@@ -197,7 +232,7 @@ export function ChatAttachmentCard({
         >
           <img
             src={fileUrl}
-            alt={attachment.sanitizedName}
+            alt="Attached image"
             className="w-full max-h-48 object-cover transition-transform duration-200 group-hover:scale-[1.02]"
           />
           <div className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors flex items-center justify-center">
@@ -241,7 +276,7 @@ export function ChatAttachmentCard({
             <FileText size={18} />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-bold text-[#002B5B] truncate">{attachment.sanitizedName}</p>
+            <p className="text-xs font-bold text-[#002B5B] truncate">{getAttachmentCategoryLabel(attachment.category)}</p>
             <p className="text-[10px] text-slate-500 mt-0.5">
               {attachment.category === 'pdf' ? 'PDF' : attachment.extension.toUpperCase()} · {formatBytes(attachment.sizeBytes)}
               {attachment.category === 'pdf' && attachment.metadata?.pageCount
@@ -263,7 +298,7 @@ export function ChatAttachmentCard({
           ) : (
             <Film size={12} className="text-[#0052CC] flex-shrink-0" />
           )}
-          <span className="truncate font-medium text-[#002B5B] flex-1">{attachment.sanitizedName}</span>
+          <span className="truncate font-medium text-[#002B5B] flex-1">{getAttachmentCategoryLabel(attachment.category)}</span>
           <span className="text-[10px] text-slate-400 flex-shrink-0">{formatBytes(attachment.sizeBytes)}</span>
         </div>
       )}
